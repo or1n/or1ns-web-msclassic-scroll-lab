@@ -87,3 +87,6 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 .removed__row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-size: .85rem; }
 .cat-tab--fav { color: var(--gold, #f7c657); }
 .pick-eye svg { display: block; }
+.mcard__math { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.picker { max-height: 24rem; }
