@@ -61,3 +61,10 @@ const aged = [{ price: 1, listed_at: new Date(now - 10 * 60000).toISOString() },
 assert.deepEqual(withinMinutes(aged, 59, now).map((x) => x.price), [1]);
 assert.equal(withinMinutes(aged, 0, now).length, 3);
 console.log("clean/age tests passed");
+
+// Chaos: 10%, destroys the item on failure: value = -price + 0.1 * (sale after success) + 0.9 * 0.
+const mc = buildMarket([L(50, 1, 4), L(1000, 0, 8), L(40, 0, 4)], { sellQuantile: 0, minListings: 1 });
+const chaos = { label: "chaos", success: 0.1, gain: 4, price: 10, destroyOnFail: 1 };
+const rc = solveValue({ s: 1, g: 4, scrolls: [chaos], market: mc });
+close(rc.value, -10 + 0.1 * 1000, "chaos EV"); assert.equal(rc.action, "scroll");
+console.log("chaos tests passed");
