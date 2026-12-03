@@ -1,0 +1,6 @@
+.setup { display: block; }
+.plan-steps { margin: 0; padding-left: 1.2rem; display: grid; gap: .25rem; }
+.verdict { border-left: 4px solid var(--accent, #e8912d); padding: var(--space-2) var(--space-3); }
+.verdict--good { border-color: var(--good, #2a7); } .verdict--bad { border-color: var(--bad, #c44); }
+.pos { color: var(--good, #2a7); } .neg { color: var(--bad, #c44); }
+.two { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
