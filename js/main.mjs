@@ -103,7 +103,8 @@ async function renderPicker() {
       <label class="field"><span class="field__label">to</span><input id="p-lv2" type="number" min="0" max="200" value="${S.lvMax || ""}" placeholder="any"></label>
       <label class="field"><span class="field__label">Sort (★ favourites always first)</span><select id="p-sort">${[["level", "Level"], ["name", "Name"], ["class", "Class"], ["scanned", "Scanned first"]].map(([v, l]) => `<option value="${v}"${S.sort === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="view-menu__check"><input type="checkbox" id="p-cos"${S.showCosmetic ? " checked" : ""}> Show cosmetic items (${nCos}: no upgrade slots, cannot be scrolled)</label></div>
-    <div class="scan-row"><button class="btn btn--primary btn--sm" id="scan-item" type="button" title="Reads every listing of this item from cozy.markets with the Chrome extension">Scan this item</button>
+    <div class="scan-row"><label class="field"><span class="field__label" title="Every page of the listings from this long ago until now">Scan listings of the last</span><select id="p-scanh">${[1, 6, 12, 24].map((h) => `<option value="${h}"${(Number(S.scanHours) || 24) === h ? " selected" : ""}>${h} h</option>`).join("")}</select></label>
+      <button class="btn btn--primary btn--sm" id="scan-item" type="button" title="Reads every listing of this item from cozy.markets with the Chrome extension">Scan this item</button>
       <button class="btn btn--sm" id="scan-cat" type="button">Scan the ${shown.length} shown in ${esc(S.cat)}</button>
       <button class="btn btn--sm" id="scan-all" type="button">Scan everything not hidden</button>
       <button class="btn btn--sm" id="scan-scrolls" type="button" title="Prices and listings of every scroll for this kind of item">Scan ${esc(S.cat === "Fav" ? "all" : S.cat)} scrolls</button><span id="scan-msg" class="small muted" role="status" aria-live="polite"></span></div>
@@ -125,14 +126,14 @@ function bindPicker() {
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); S.showHidden = { ...(S.showHidden || {}), [S.cat]: true }; save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); save(); await refresh(); return; }
     if (e.target.id === "scan-item") return scan([S.itemId], "this item");
-    if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`, { max_pages: 1 });
+    if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
     if (e.target.id === "scan-cat") return scan(visibleItems(S.cat).shown.map((i) => i.id), `the shown ${S.cat}`);
     if (e.target.id === "scan-all") { const ids = []; for (const c of CATS) { await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id)); } return scan([...new Set(ids)], "everything not hidden"); }
   });
   root.addEventListener("change", async (e) => {
     const id = e.target.id;
     if (id === "p-job") S.job = e.target.value; else if (id === "p-lv1") S.lvMin = Number(e.target.value) || 0; else if (id === "p-lv2") S.lvMax = Number(e.target.value) || 0;
-    else if (id === "p-q") S.q = e.target.value; else if (id === "p-sort") S.sort = e.target.value; else if (id === "p-cos") S.showCosmetic = e.target.checked; else return;
+    else if (id === "p-scanh") S.scanHours = Number(e.target.value); else if (id === "p-q") S.q = e.target.value; else if (id === "p-sort") S.sort = e.target.value; else if (id === "p-cos") S.showCosmetic = e.target.checked; else return;
     save(); await renderPicker();
   });
 }
@@ -143,7 +144,7 @@ async function scan(ids, what, extra = {}) {
   if (!ids.length) { msg.textContent = "Nothing to scan."; return; }
   scanning = true; msg.textContent = `Asking the extension to scan ${ids.length} item(s) (${what})…`;
   try {
-    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: 86400, ...extra } }, { onProgress: (t) => { msg.textContent = t; } });
+    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: (Number(S.scanHours) || 24) * 3600, ...extra } }, { onProgress: (t) => { msg.textContent = t; } });
     msg.textContent = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved${j.result?.rate_limited ? ` (the site slowed us down ${j.result.rate_limited}×, handled)` : ""}.`;
     await refreshScanned(); await refresh();
   } catch (err) { msg.textContent = err.message; } finally { scanning = false; }
