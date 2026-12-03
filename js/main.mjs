@@ -24,7 +24,7 @@ let KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set
 
 // ---------- data ----------
 const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
-const cosmetic = (i) => i.stats?.slots?.value === 0;              // no upgrade slots = cosmetic (e.g. cash gloves): cannot be scrolled
+const cosmetic = (i) => i.stats?.slots?.value === 0 || (i.job == null && i.level == null && !Object.keys(i.stats || {}).length);   // no slots, or never in a wearable equip list (cash cosmetics)              // no upgrade slots = cosmetic (e.g. cash gloves): cannot be scrolled
 const iconOf = (i, cls = "") => (i?.icon_url ? `<img class="pick-icon ${cls}" src="${esc(hubUrl(i.icon_url))}" alt="" loading="lazy">` : `<span class="pick-icon pick-icon--empty ${cls}" aria-hidden="true">?</span>`);
 
 async function loadCategory(cat) { if (!CAT[cat]) { try { CAT[cat] = await hubEquip(cat); } catch { CAT[cat] = []; } } return CAT[cat]; }
