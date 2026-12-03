@@ -16,7 +16,12 @@ const S = Object.assign({
   itemId: 699, cat: "Claw", stat: null, maxSlots: 7, sellQ: 25, fee: 0, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
   hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 0, lvMax: 0, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ } };
+let pushTimer = null;
+const save = () => {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { fetch("http://127.0.0.1:8770/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "labState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
+};
 const sorts = { merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
 const status = (t) => { $("#status").textContent = t; };
 const CATS = ["Claw", "Gloves", "Earring", "Cape", "Hat", "Top", "Bottom", "Overall", "Shoes"];
@@ -51,10 +56,15 @@ const gLabel = (g) => (unitOf() === 0.01 ? pct(g, 0) : "+" + g);
 const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${gLabel(g)}`;
 const ageMinutes = () => (S.ageValue ? S.ageValue * (S.ageUnit === "h" ? 60 : 1) : 0);
 
+const SCROLL_PREFIX = { Claw: ["Claw ", "Dagger "], Gloves: ["Gloves "], Earring: ["Earring "], Cape: ["Cape "], Hat: ["Hat "], Top: ["Topwear "], Bottom: ["Bottomwear "], Overall: ["Overall Armor "], Shoes: ["Shoes "] };
+function scrollIdsFor(cat) {
+  const prefixes = cat === "Fav" ? Object.values(SCROLL_PREFIX).flat() : SCROLL_PREFIX[cat] || [];
+  return HUBSCROLLS.filter((h) => prefixes.some((p) => h.name.startsWith(p))).map((h) => h.id);
+}
 // ---------- picker: categories, favourites, hide, sort, scan ----------
 function visibleItems(cat) {
   const list = (cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []).filter((i) => S.favs[i.id]) : (CAT[cat] || [])).filter((i) => i.level == null || i.level <= 70);
-  const pass = (i) => (S.job === "all" || i.job === S.job) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && (S.showCosmetic || !cosmetic(i));
+  const pass = (i) => (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) && (S.job === "all" || i.job === S.job) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && (S.showCosmetic || !cosmetic(i));
   const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
   const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || by(a, b) || a.name.localeCompare(b.name));
   return { shown: sorted.filter((i) => !S.hidden[i.id]), hidden: sorted.filter((i) => S.hidden[i.id]) };
@@ -79,6 +89,7 @@ async function renderPicker() {
   $("#picker").innerHTML = `
     <div class="cat-tabs" role="tablist" aria-label="Item category"><button type="button" role="tab" class="cat-tab cat-tab--fav${S.cat === "Fav" ? " is-on" : ""}" data-cat="Fav" aria-selected="${S.cat === "Fav"}" title="Your favourites from every category">★ Favourites</button>${CATS.map((c) => `<button type="button" role="tab" class="cat-tab${c === S.cat ? " is-on" : ""}" data-cat="${c}" aria-selected="${c === S.cat}">${c}</button>`).join("")}</div>
     <div class="pick-tools">
+      <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
       <label class="field"><span class="field__label">Class</span><select id="p-job"><option value="all">All</option><option${S.job === "Thief" ? " selected" : ""}>Thief</option><option${S.job === "Any" ? " selected" : ""}>Any</option></select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
       <label class="field"><span class="field__label">to</span><input id="p-lv2" type="number" min="0" max="200" value="${S.lvMax || ""}" placeholder="any"></label>
@@ -86,7 +97,8 @@ async function renderPicker() {
       <label class="view-menu__check"><input type="checkbox" id="p-cos"${S.showCosmetic ? " checked" : ""}> Show cosmetic items (${nCos}: no upgrade slots, cannot be scrolled)</label></div>
     <div class="scan-row"><button class="btn btn--primary btn--sm" id="scan-item" type="button" title="Reads every listing of this item from cozy.markets with the Chrome extension">Scan this item</button>
       <button class="btn btn--sm" id="scan-cat" type="button">Scan the ${shown.length} shown in ${esc(S.cat)}</button>
-      <button class="btn btn--sm" id="scan-all" type="button">Scan everything not hidden</button><span id="scan-msg" class="small muted" role="status" aria-live="polite"></span></div>
+      <button class="btn btn--sm" id="scan-all" type="button">Scan everything not hidden</button>
+      <button class="btn btn--sm" id="scan-scrolls" type="button" title="Prices and listings of every scroll for this kind of item">Scan ${esc(S.cat === "Fav" ? "all" : S.cat)} scrolls</button><span id="scan-msg" class="small muted" role="status" aria-live="polite"></span></div>
     <div class="picker" role="listbox" aria-label="Items">${shown.map((i) => tileHtml(i, false)).join("") || '<p class="empty">Nothing to show with these filters.</p>'}</div>
     ${hidden.length ? `<details class="hidden-box"${S.showHidden?.[S.cat] ? " open" : ""}><summary>${EYE_OPEN} Hidden in ${esc(S.cat)} (${hidden.length}): click the eye to show again</summary><div class="picker">${hidden.map((i) => tileHtml(i, true)).join("")}</div></details>` : ""}
     ${cur ? `<section class="hero tile-surface"><div class="hero__icon">${iconOf(cur, "pick-icon--big")}</div>
@@ -105,13 +117,14 @@ function bindPicker() {
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); S.showHidden = { ...(S.showHidden || {}), [S.cat]: true }; save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); save(); await refresh(); return; }
     if (e.target.id === "scan-item") return scan([S.itemId], "this item");
+    if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
     if (e.target.id === "scan-cat") return scan(visibleItems(S.cat).shown.map((i) => i.id), `the shown ${S.cat}`);
     if (e.target.id === "scan-all") { const ids = []; for (const c of CATS) { await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id)); } return scan([...new Set(ids)], "everything not hidden"); }
   });
   root.addEventListener("change", async (e) => {
     const id = e.target.id;
     if (id === "p-job") S.job = e.target.value; else if (id === "p-lv1") S.lvMin = Number(e.target.value) || 0; else if (id === "p-lv2") S.lvMax = Number(e.target.value) || 0;
-    else if (id === "p-sort") S.sort = e.target.value; else if (id === "p-cos") S.showCosmetic = e.target.checked; else return;
+    else if (id === "p-q") S.q = e.target.value; else if (id === "p-sort") S.sort = e.target.value; else if (id === "p-cos") S.showCosmetic = e.target.checked; else return;
     save(); await renderPicker();
   });
 }
@@ -158,7 +171,7 @@ function phasesHtml(policy, finalNote) {
     const what = of.startsWith("scroll") ? "carry on: " + of.slice(7) : of === "abandon" ? "sell it and start again" : of === "done" ? "already enough" : "sell it as it is";
     return `<div class="ph__fail"><b>${Math.round((1 - p.scroll.success) * 100)}% fails</b>${d >= 1 ? ": the item is destroyed" : d > 0 ? `: ${Math.round(d * 100)}% destroyed, else ` + what : ": slot used, then " + what}</div>`;
   };
-  return `<div class="phases" role="list" aria-label="Scroll steps, one column per slot">${steps.map((p, i) => `<div class="ph" role="listitem"><div class="ph__slot">Slot ${i + 1}</div><div class="ph__scroll ph__scroll--${esc(p.scroll.tier)}"><img class="scroll-ico" src="/shared/assets/app-icons/scroll.png" alt="" width="24" height="24"><b>${esc(p.scroll.label)}</b><span>${gLabel(p.scroll.gain)} · ${meso(p.scroll.price)}</span></div><div class="ph__state muted">${esc(stateLabel(p.s, p.g))}</div>${fail(p)}</div>`).join("")}
+  return `<div class="phases" role="list" aria-label="Scroll steps, one column per slot">${steps.map((p, i) => `<div class="ph" role="listitem"><div class="ph__slot">Slot ${i + 1}</div><div class="ph__scroll ph__scroll--${esc(p.scroll.tier)}"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${esc(p.scroll.tier)}.png" alt="" width="24" height="24"><b>${esc(p.scroll.label)}</b><span>${gLabel(p.scroll.gain)} · ${meso(p.scroll.price)}</span></div><div class="ph__state muted">${esc(stateLabel(p.s, p.g))}</div>${fail(p)}</div>`).join("")}
     <div class="ph ph--end"><div class="ph__slot">Result</div><div class="ph__scroll ph__scroll--end"><b>${finalNote}</b></div></div></div>`;
 }
 
@@ -176,10 +189,11 @@ function renderLab() {
   const maxGain = sc.length ? Math.max(...sc.map((x) => x.gain)) * S.maxSlots : 0;
   const why = cur.built && cur.built.cost > 1e9 ? `<p class="small neg">That is huge because the target is far above what the clean items have: ${S.maxSlots} slots can add at most ${gLabel(maxGain)} even if every scroll passes, and the risky scrolls usually fail, so many items are burned on the way.</p>` : "";
   const best = cur.built?.cheapestNow;
+  const cleanCells = m.cells.filter((c) => c.s === S.maxSlots), cleanLo = cleanCells.length ? Math.min(...cleanCells.map((c) => c.g)) : null, cleanHi = cleanCells.length ? Math.max(...cleanCells.map((c) => c.g)) : null;
   host.innerHTML = tile("Market for this item", overviewHtml(), { sub: "What the clean ones look like and what is on sale, from every listing kept." })
     + tile("Cheapest route to a target", `<div class="form-row">
         <label class="field"><span class="field__label">Stat to scroll</span><select id="b-stat">${slotStats.map((s) => `<option value="${s}"${s === S.stat ? " selected" : ""}>${esc(STAT_LABEL[s] || s)}</option>`).join("")}</select></label>
-        <label class="field"><span class="field__label">Target total (at least)</span><input id="b-target" type="number" value="${target}" step="${unit}"></label></div>
+        <label class="field"><span class="field__label">Target total (at least) · clean ${cleanLo != null ? gLabel(cleanLo) + "–" + gLabel(cleanHi) : "?"}</span><input id="b-target" type="number" value="${target}" step="${unit}" ${cleanLo != null ? `min="${cleanLo}"` : ""}></label></div>
       ${sc.length ? "" : `<p class="empty">No usable scroll for ${esc(STAT_LABEL[S.stat] || S.stat)} on this slot yet: its gain or price is unknown. Enter them under “Scrolls & rules” below (nothing is guessed).</p>`}
       <div class="route-cards">
         <div class="rcard"><small>Scroll route</small><b>${cur.built ? (cur.built.cost < 0 ? "profit " + meso(-cur.built.cost) : meso(cur.built.cost)) : "—"}</b><span>expected net cost${cur.built?.limited ? " · sells only when slots are used up" : ""}</span></div>
@@ -208,7 +222,8 @@ function renderLab() {
   const cardHtml = (r, i) => `<article class="mcard" data-i="${i}">
       <header class="mcard__top"><b class="mcard__price">${meso(r.price)}</b><span class="mcard__profit ${r.profit >= 0 ? "pos" : "neg"}">${r.profit >= 0 ? "+" : ""}${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
       <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${esc(STAT_LABEL[S.stat] || S.stat)}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${esc(conditionOf({ slots: r.s, stats: { [S.stat]: r.g } }, clean, { stat: S.stat, maxSlots: S.maxSlots }).kind)}</span>${r.vsMedian != null ? `<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
-      <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/scroll.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + esc(r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted">→ sells for ~${meso(r.value)}</span></div>
+      <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${esc(r.firstTier || "lesser")}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + esc(r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted">→ sells for ~${meso(r.gross)}</span></div>
+      <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sells ~${meso(r.gross)}</span></div>
       <footer class="mcard__who"><span title="Seller's shop name">${r.shop ? "🏪 " + esc(r.shop) : '<span class="muted">seller unknown (scan again)</span>'}</span>${r.shop_title ? `<span class="muted mcard__title">“${esc(r.shop_title)}”</span>` : ""}<span class="muted">${r.channel != null ? "Ch " + r.channel : ""}${r.room != null ? " · Room " + r.room : ""}${r.map_name ? " · " + esc(r.map_name) : ""}${r.listed_at ? " · " + esc(ago(r.listed_at)) : ""}</span>
         <span class="mcard__acts"><button type="button" class="btn btn--sm" data-plan="${i}">Steps</button><button type="button" class="btn btn--sm btn--ghost" data-gone="${i}" title="Gone, sold or fake: remove it from the data for good">Unavailable</button></span></footer>
     </article>`;
@@ -229,7 +244,7 @@ function renderLab() {
   drawM(); bindSort($("#merch-table"), sorts.merch, drawM);
   host.onclick = async (e) => {
     const plan = e.target.closest("[data-plan]"), gone = e.target.closest("[data-gone]");
-    if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) $("#merch-plan").innerHTML = tile(`Steps for the ${meso(r.price)} listing`, phasesHtml(r.plan, `sells for about ${meso(r.value)}`), { sub: `${esc(stateLabel(r.s, r.g))} → expected sale ${meso(r.value)}, profit ${meso(r.profit)}` }); }
+    if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) $("#merch-plan").innerHTML = tile(`Steps for the ${meso(r.price)} listing`, phasesHtml(r.plan, `sells for about ${meso(r.gross)} after ~${meso(r.spend)} of scrolls`), { sub: `${esc(stateLabel(r.s, r.g))}: you pay ${meso(r.price)} + ~${meso(r.spend)} of scrolls, it sells for ~${meso(r.gross)}, profit ~${meso(r.profit)}. Risky scrolls come first so a failure costs less.` }); }
     if (gone) { const r = rows[Number(gone.dataset.gone)]; if (r?.sig) { await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: r.sig, price: r.price, reason: "unavailable", detail: { shop: r.shop, channel: r.channel, room: r.room, state: stateLabel(r.s, r.g) } }); await refresh(); } }
   };
   $("#m-age").addEventListener("change", (e) => { const max = S.ageUnit === "h" ? 24 : 59; S.ageValue = Math.max(0, Math.min(max, Number(e.target.value) || 0)); save(); renderLab(); });
@@ -281,8 +296,8 @@ function renderScrollRules() {
 // ---------- data tab ----------
 function renderData() {
   const o = DATA?.scan;
-  $("#view-data").innerHTML = tile("Where the data comes from", `<ul class="small"><li>Listings: cozy.markets item pages, read by the Chrome extension into the hub (${o ? esc(ago(o.captured_at)) : "no scan yet"}, window ${esc(o?.window_label || "—")}).</li><li>Scroll odds: the same for every scroll (Lesser 100%, Intermediate 60%, Greater 10%, Chaos 10% with a 50% destroy chance on failure); gains from the workbook where known.</li><li>Scroll prices: the hub's usual price from cozy.markets.</li></ul><p class="small">The scan buttons are above the item list. “Get new listings” in the bar re-reads the item you have open.</p>`, { sub: "Nothing is guessed: unknown gains stay blank until you enter them." })
-    + tile("Still to collect", `<ul class="small"><li>Sold prices and history per item (resale is priced from asking prices until then).</li><li>Shop name and the seller's room for each listing (channel and room are shown when the site gives them).</li><li>The market fee, to count it exactly.</li></ul>`);
+  $("#lab").insertAdjacentHTML("beforeend", `<details class="more tile-surface pad"><summary>Where the data comes from, and what is still missing</summary>` + tile("Where the data comes from", `<ul class="small"><li>Listings: cozy.markets item pages, read by the Chrome extension into the hub (${o ? esc(ago(o.captured_at)) : "no scan yet"}, window ${esc(o?.window_label || "—")}).</li><li>Scroll odds: the same for every scroll (Lesser 100%, Intermediate 60%, Greater 10%, Chaos 10% with a 50% destroy chance on failure); gains from the workbook where known.</li><li>Scroll prices: the hub's usual price from cozy.markets.</li></ul><p class="small">The scan buttons are above the item list. “Get new listings” in the bar re-reads the item you have open.</p>`, { sub: "Nothing is guessed: unknown gains stay blank until you enter them." })
+    + tile("Still to collect", `<ul class="small"><li>Sold prices and history per item (resale is priced from asking prices until then).</li><li>Shop name and the seller's room for each listing (channel and room are shown when the site gives them).</li><li>The market fee, to count it exactly.</li></ul>`) + `</details>`);
 }
 
 async function refresh() {
@@ -303,12 +318,13 @@ function switchView(v) {
 async function main() {
   await initShell({ appId: "scroll-lab", defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
+  if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
   try { await refreshScanned(); } catch (e) { status("The hub is off: " + e.message); return; }
   const q = new URLSearchParams(location.search);
   if (q.get("item")) S.itemId = Number(q.get("item"));
   if (q.get("stat")) S.stat = q.get("stat");
-  $("#tabs").addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
+  $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
   bindPicker();
   await refresh();
   const hash = (location.hash || "").slice(1);
