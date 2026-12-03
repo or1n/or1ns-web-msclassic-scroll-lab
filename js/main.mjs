@@ -8,7 +8,8 @@ import { EYE_OPEN, EYE_OFF } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
 import { cleanListings, withinMinutes, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
-import { scrollSet, usable, statsFor, STAT_LABEL, norm } from "../lib/scrolls.mjs";
+import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY } from "../lib/scrolls.mjs";
+const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
 
 const $ = (s, r = document) => r.querySelector(s);
 const KEY = "scroll-lab.v2";
@@ -57,9 +58,16 @@ const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${gLabel(g)}`;
 const ageMinutes = () => (S.ageValue ? S.ageValue * (S.ageUnit === "h" ? 60 : 1) : 0);
 
 const SCROLL_PREFIX = { Claw: ["Claw ", "Dagger "], Gloves: ["Gloves "], Earring: ["Earring "], Cape: ["Cape "], Hat: ["Hat "], Top: ["Topwear "], Bottom: ["Bottomwear "], Overall: ["Overall Armor "], Shoes: ["Shoes "] };
+// Only the scrolls that matter for a slot (its stats, the chosen stat first), not every family: stat scrolls (DEX, LUK, crit...) come before filler like Accuracy.
 function scrollIdsFor(cat) {
-  const prefixes = cat === "Fav" ? Object.values(SCROLL_PREFIX).flat() : SCROLL_PREFIX[cat] || [];
-  return HUBSCROLLS.filter((h) => prefixes.some((p) => h.name.startsWith(p))).map((h) => h.id);
+  const cats = cat === "Fav" ? CATS : [cat];
+  const ids = [];
+  for (const c of cats) {
+    const slot = SLOT_OF[c]; if (!slot) continue;
+    const stats = statsFor(slot).sort((a, b) => (b === S.stat) - (a === S.stat));
+    for (const st of stats) for (const t of ["Lesser", "Intermediate", "Greater", "Chaos"]) { const fam = FAMILY_OF(slot, st); const h = HUBSCROLLS.find((x) => norm(x.name) === norm(`${fam} Scroll: ${t}`)); if (h) ids.push(h.id); }
+  }
+  return [...new Set(ids)];
 }
 // ---------- picker: categories, favourites, hide, sort, scan ----------
 function visibleItems(cat) {
@@ -117,7 +125,7 @@ function bindPicker() {
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); S.showHidden = { ...(S.showHidden || {}), [S.cat]: true }; save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); save(); await refresh(); return; }
     if (e.target.id === "scan-item") return scan([S.itemId], "this item");
-    if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
+    if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`, { max_pages: 1 });
     if (e.target.id === "scan-cat") return scan(visibleItems(S.cat).shown.map((i) => i.id), `the shown ${S.cat}`);
     if (e.target.id === "scan-all") { const ids = []; for (const c of CATS) { await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id)); } return scan([...new Set(ids)], "everything not hidden"); }
   });
@@ -129,13 +137,13 @@ function bindPicker() {
   });
 }
 let scanning = false;
-async function scan(ids, what) {
+async function scan(ids, what, extra = {}) {
   const msg = $("#scan-msg");
   if (scanning) { msg.textContent = "A scan is already running."; return; }
   if (!ids.length) { msg.textContent = "Nothing to scan."; return; }
   scanning = true; msg.textContent = `Asking the extension to scan ${ids.length} item(s) (${what})…`;
   try {
-    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: 86400 } }, { onProgress: (t) => { msg.textContent = t; } });
+    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: 86400, ...extra } }, { onProgress: (t) => { msg.textContent = t; } });
     msg.textContent = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved${j.result?.rate_limited ? ` (the site slowed us down ${j.result.rate_limited}×, handled)` : ""}.`;
     await refreshScanned(); await refresh();
   } catch (err) { msg.textContent = err.message; } finally { scanning = false; }
@@ -316,7 +324,7 @@ function switchView(v) {
 }
 
 async function main() {
-  await initShell({ appId: "scroll-lab", defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
+  await initShell({ appId: "scroll-lab", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
