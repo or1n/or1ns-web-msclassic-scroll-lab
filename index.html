@@ -20,22 +20,15 @@
     <div class="brand"><span class="brand__mark" aria-hidden="true">✎</span>
       <div><h1>Scroll Lab</h1><p class="brand__sub">Buy, scroll, resell</p></div></div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
-      <button class="tab is-active" data-view="merch" data-icon="🛒" type="button" role="tab" aria-selected="true">Merching</button>
-      <button class="tab" data-view="build" data-icon="🔧" type="button" role="tab" aria-selected="false">Build route</button>
-      <button class="tab" data-view="market" data-icon="📊" type="button" role="tab" aria-selected="false">Market states</button>
-      <button class="tab" data-view="scrolls" data-icon="📜" type="button" role="tab" aria-selected="false">Scrolls &amp; rules</button>
-      <button class="tab" data-view="data" data-icon="🗄" type="button" role="tab" aria-selected="false">Data</button>
+      <button class="tab is-active" data-view="lab" data-icon-img="/shared/assets/app-icons/tab-merch.png" type="button" role="tab" aria-selected="true">Item lab</button>
+      <button class="tab" data-view="data" data-icon-img="/shared/assets/app-icons/tab-data.png" type="button" role="tab" aria-selected="false">Scan &amp; data</button>
     </nav>
     <div class="topbar__actions"></div>
   </header>
   <div id="source-bar" class="source-bar"></div>
   <div class="infobar" role="status" aria-live="polite"><span id="status" class="muted small"></span></div>
   <main>
-    <section id="setup" class="setup"></section>
-    <section id="view-merch" class="view is-active"></section>
-    <section id="view-build" class="view"></section>
-    <section id="view-market" class="view"></section>
-    <section id="view-scrolls" class="view"></section>
+    <section id="view-lab" class="view is-active"><div id="picker" class="setup"></div><div id="lab" class="lab"></div></section>
     <section id="view-data" class="view"></section>
   </main>
   <div id="site-footer"></div>
