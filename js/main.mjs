@@ -2,13 +2,13 @@
 // and the cheapest route to a target stat (build). Maths in ../lib/engine.mjs; data from the hub.
 import { initShell } from "/shared/js/shell.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
-import { hub, hubUrl } from "/shared/js/hub.mjs";
+import { hub, hubUrl, hubEquip, getNewData } from "/shared/js/hub.mjs";
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
-import { buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
+import { cleanListings, withinMinutes, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
 
 const $ = (s, r = document) => r.querySelector(s);
 const KEY = "scroll-lab.v1";
-const S = Object.assign({ itemId: 699, stat: "watk", maxSlots: 7, sellQ: 25, fee: 0, destroy: 0, capital: 0, minProfit: 0, target: null, chaos: false, prices: {} }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
+const S = Object.assign({ itemId: 699, stat: "watk", maxSlots: 7, sellQ: 25, fee: 0, destroy: 0, capital: 0, minProfit: 0, low: 30, high: 300, ageValue: 0, ageUnit: "min", cat: null, target: null, chaos: false, prices: {} }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ } };
 const sorts = { merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
 const status = (t) => { $("#status").textContent = t; };
@@ -41,28 +41,63 @@ async function loadItemData() {
 }
 
 const unitOf = () => (S.stat === "critRate" || S.stat === "critDmg" ? 0.01 : 1);
-const listings = () => (DATA?.listings || []);
+let CLEAN = { kept: [], removed: [] };
+const recompute = () => { CLEAN = cleanListings(DATA?.listings || [], { stat: S.stat, low: S.low / 100, high: S.high / 100 }); };
+const listings = () => CLEAN.kept;
 const market = () => buildMarket(listings(), { stat: S.stat, maxSlots: S.maxSlots, sellQuantile: S.sellQ / 100, fee: S.fee / 100, npc: 0 });
 const active = () => SCROLLS.filter((x) => x.price != null).map((x) => ({ ...x }));
 
-// ---------- setup tile ----------
-function renderSetup() {
-  const opts = ITEMS.map((i) => `<option value="${i.id}"${i.id === S.itemId ? " selected" : ""}>${esc(i.name)}${i.level != null ? " · Lv" + i.level : ""} · ${esc(i.site_sub || "")}</option>`).join("");
+// ---------- item picker, hero and assumptions ----------
+const CATS = ["Claw", "Gloves", "Earring", "Cape", "Hat", "Top", "Bottom", "Overall", "Shoes"];
+const CATCACHE = {};
+const STAT_CHIPS = [["watk", "W.ATK", "good"], ["luk", "LUK", "good"], ["dex", "DEX", "good"], ["str", "STR", ""], ["int", "INT", ""], ["wdef", "W.DEF", ""], ["mdef", "M.DEF", ""], ["acc", "ACC", ""], ["avoid", "AVOID", ""], ["slots", "SLOTS", ""], ["req_level", "REQ LV", ""]];
+const ICON = (it, cls = "") => (it?.icon_url ? `<img class="pick-icon ${cls}" src="${esc(hubUrl(it.icon_url))}" alt="" loading="lazy">` : `<span class="pick-icon pick-icon--empty ${cls}" aria-hidden="true">?</span>`);
+const heroChips = (it) => STAT_CHIPS.map(([k, label, tone]) => {
+  const v = it.stats?.[k]?.value; if (v == null) return "";
+  const lo = it.stats?.["range_" + k + "_min"]?.value, hi = it.stats?.["range_" + k + "_max"]?.value;
+  return `<span class="stat-chip${tone ? " stat-chip--" + tone : ""}"><small>${label}</small>${esc(v)}${lo != null && hi != null && hi > lo ? `<em> ${lo}–${hi}</em>` : ""}</span>`;
+}).join("");
+
+async function loadCategory(cat) {
+  if (!CATCACHE[cat]) { try { CATCACHE[cat] = await hubEquip(cat); } catch { CATCACHE[cat] = []; } }
+  return CATCACHE[cat];
+}
+const AGE_UNITS = { min: 1, h: 60 };
+const ageMinutes = () => (S.ageValue ? S.ageValue * AGE_UNITS[S.ageUnit || "min"] : 0);
+
+async function renderSetup() {
+  const sub = SLOT_SUBS[DATA?.item?.site_sub] ? DATA.item.site_sub : null;
+  if (!S.cat) S.cat = sub || "Claw";
+  const list = await loadCategory(S.cat);
+  const scanned = new Set(ITEMS.map((i) => i.id));
+  const cur = list.find((i) => i.id === S.itemId) || (DATA?.item ? { id: DATA.item.id, name: DATA.item.name, level: DATA.item.level, usual: DATA.item.usual, icon_url: DATA.item.icon_url, stats: {} } : null);
+  const sorted = [...list].filter((i) => i.level == null || i.level <= 70).sort((a, b) => (scanned.has(b.id) - scanned.has(a.id)) || (a.level ?? 0) - (b.level ?? 0) || a.name.localeCompare(b.name));
   const age = DATA?.scan ? `<span class="age ${ageClass(DATA.scan.captured_at, 6, 48)}">scan read ${esc(ago(DATA.scan.captured_at))}</span>` : `<span class="age stale">no scan yet</span>`;
-  $("#setup").innerHTML = tile("Item and assumptions", `<div class="form-row">
-      <label class="field"><span class="field__label">Item</span><select id="f-item">${opts}</select></label>
-      <label class="field"><span class="field__label">Stat to scroll</span><select id="f-stat">${["watk", "luk", "dex", "critRate", "critDmg"].map((s) => `<option${s === S.stat ? " selected" : ""}>${s}</option>`).join("")}</select></label>
+  const rm = CLEAN.removed.length;
+  const cleanNote = rm ? `${rm} listing${rm === 1 ? "" : "s"} hidden as mistakes (${CLEAN.removed.slice(0, 3).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${rm > 3 ? ", …" : ""})` : "no mistakes found";
+  $("#setup").innerHTML = `
+    <div class="cat-tabs" role="tablist" aria-label="Item category">${CATS.map((c) => `<button type="button" role="tab" class="cat-tab${c === S.cat ? " is-on" : ""}" data-cat="${c}" aria-selected="${c === S.cat}">${c}</button>`).join("")}</div>
+    <div class="picker" role="listbox" aria-label="Items">${sorted.map((i) => `<button type="button" role="option" class="pick${i.id === S.itemId ? " is-on" : ""}${scanned.has(i.id) ? "" : " is-dim"}" data-id="${i.id}" aria-selected="${i.id === S.itemId}" title="${esc(i.name)}${i.level != null ? " · Lv" + i.level : ""}${scanned.has(i.id) ? "" : " · no scan yet"}">${ICON(i)}<span class="pick__name">${esc(i.name)}</span></button>`).join("") || '<p class="empty">No items of this kind in the hub yet. Run the equipment database (Sin Builder > Sources & data).</p>'}</div>
+    ${cur ? `<section class="hero tile-surface"><div class="hero__icon">${ICON(cur, "pick-icon--big")}</div>
+      <div class="hero__main"><p class="hero__eyebrow">${esc(DATA?.item?.site_sub || S.cat)}${cur.level != null ? " · Lv " + esc(cur.level) : ""}</p><h2 class="hero__name">${esc(cur.name)}</h2>
+        <div class="stat-chips">${heroChips(cur) || '<span class="small muted">Stats not read yet.</span>'}</div></div>
+      <div class="hero__price"><div class="kpi"><b>${cur.usual != null ? meso(cur.usual) : "—"}</b><small>usual price</small></div><div class="kpi"><b>${listings().length}</b><small>listings kept</small></div><div class="kpi">${age}<small>${esc(DATA?.scan?.window_label || "")}</small></div></div></section>` : ""}
+    <details class="assume tile-surface"><summary>Assumptions and filters <span class="muted small">· ${esc(cleanNote)}</span></summary><div class="form-row">
+      <label class="field"><span class="field__label">Stat to scroll</span><select id="f-stat">${["watk", "luk", "dex", "critRate", "critDmg"].map((x) => `<option${x === S.stat ? " selected" : ""}>${x}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Slots when clean</span><input id="f-slots" type="number" min="1" max="10" value="${S.maxSlots}"></label>
       <label class="field"><span class="field__label" title="Resale price = this percentile of listings in the same state">Resale percentile (%)</span><input id="f-q" type="number" min="0" max="100" value="${S.sellQ}"></label>
-      <label class="field"><span class="field__label" title="Market fee as a share of the sale. Not verified: 0 until you know it.">Fee (%)</span><input id="f-fee" type="number" min="0" max="50" step="0.5" value="${S.fee}"></label>
-      <label class="field"><span class="field__label" title="Chance a failed scroll destroys the item. 0 = the item stays with one slot less.">Item destroyed on fail (%)</span><input id="f-destroy" type="number" min="0" max="100" value="${S.destroy}"></label>
-      <label class="field"><span class="field__label">Capital cap (meso, 0 = none)</span><input id="f-cap" type="number" min="0" step="100000" value="${S.capital}"></label></div>
-      <p class="small muted">${age} · ${listings().length} listings · ${esc(DATA?.scan?.window_label || "")}. A state is (slots left, stat total). Resale uses listings of the same state, interpolated when none exist.</p>`, { sub: "Everything the maths assumes is here and can be changed." });
-  $("#f-item").addEventListener("change", async (e) => { S.itemId = Number(e.target.value); save(); await refresh(); });
+      <label class="field"><span class="field__label" title="Not verified: 0 until you know the market fee.">Fee (%)</span><input id="f-fee" type="number" min="0" max="50" step="0.5" value="${S.fee}"></label>
+      <label class="field"><span class="field__label" title="Chance a failed scroll destroys the item. 0 = item stays, one slot less.">Destroyed on fail (%)</span><input id="f-destroy" type="number" min="0" max="100" value="${S.destroy}"></label>
+      <label class="field"><span class="field__label">Capital cap (meso, 0 = none)</span><input id="f-cap" type="number" min="0" step="100000" value="${S.capital}"></label>
+      <label class="field"><span class="field__label" title="Below this share of the usual price for its state a listing is treated as a mistake or already gone.">Hide below (% of usual)</span><input id="f-low" type="number" min="0" max="100" value="${S.low}"></label>
+      <label class="field"><span class="field__label">Hide above (% of usual)</span><input id="f-high" type="number" min="100" max="2000" value="${S.high}"></label></div></details>`;
+  document.querySelectorAll(".cat-tab").forEach((b) => b.addEventListener("click", async () => { S.cat = b.dataset.cat; save(); await renderSetup(); }));
+  document.querySelectorAll(".pick").forEach((b) => b.addEventListener("click", async () => { S.itemId = Number(b.dataset.id); save(); await refresh(); }));
   $("#f-stat").addEventListener("change", async (e) => { S.stat = e.target.value; save(); await refresh(); });
-  const num = (id, key, f = Number) => $(id).addEventListener("change", (e) => { S[key] = f(e.target.value) || 0; save(); renderAll(); });
-  num("#f-slots", "maxSlots"); num("#f-q", "sellQ"); num("#f-fee", "fee"); num("#f-destroy", "destroy"); num("#f-cap", "capital");
+  const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); renderAll(); });
+  num("#f-slots", "maxSlots"); num("#f-q", "sellQ"); num("#f-fee", "fee"); num("#f-destroy", "destroy"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
+const SLOT_SUBS = { Claw: 1, Gloves: 1, Earring: 1, Cape: 1, Hat: 1, Top: 1, Bottom: 1, Overall: 1, Shoes: 1 };
 
 const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${S.stat === "critRate" || S.stat === "critDmg" ? pct(g, 0) : "+" + g}`;
 const planHtml = (plan) => `<ol class="plan-steps">${plan.map((p) => p.do === "scroll" ? `<li>Scroll <b>${esc(p.scroll.label)}</b> at ${esc(stateLabel(p.s, p.g))} <span class="muted">(on fail: ${esc(p.onFail)})</span></li>` : `<li>${p.do === "sell" ? `Sell at ${esc(stateLabel(p.s, p.g))} for about ${meso(p.sellFor)}` : "Stop"}</li>`).join("")}</ol>`;
@@ -71,10 +106,13 @@ const planHtml = (plan) => `<ol class="plan-steps">${plan.map((p) => p.do === "s
 function renderMerch() {
   const host = $("#view-merch");
   const m = market();
-  const rows = merchRank({ listings: listings(), scrolls: active(), market: m, stat: S.stat, unit: unitOf(), destroy: S.destroy / 100, capital: S.capital || Infinity, minProfit: S.minProfit }).slice(0, 300).map((r) => { const c = m.cells.find((x) => x.s === r.s && x.g === r.g); return { ...r, vsMedian: c?.median ? r.price / c.median : null }; });
+  const rows = merchRank({ listings: withinMinutes(listings(), ageMinutes()), scrolls: active(), market: m, stat: S.stat, unit: unitOf(), destroy: S.destroy / 100, capital: S.capital || Infinity, minProfit: S.minProfit }).slice(0, 300).map((r) => { const c = m.cells.find((x) => x.s === r.s && x.g === r.g); return { ...r, vsMedian: c?.median ? r.price / c.median : null }; });
   const clean = listings().filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
-  host.innerHTML = tile("Merching: which listings to buy", `<p class="small muted">Expected profit = what the best plan sells for (scrolling when it pays) minus the price. The “flip” column is the same without any scroll. Click a row's plan to read the steps.</p><div id="merch-table"></div><div id="merch-plan"></div>`,
+  host.innerHTML = tile("Merching: which listings to buy", `<div class="form-row"><label class="field"><span class="field__label">Listed within the last</span><span class="cluster"><input id="m-age" type="number" min="0" max="59" value="${S.ageValue || 0}" style="width:5rem" aria-label="Listed within, amount"><select id="m-unit" aria-label="Unit"><option value="min"${S.ageUnit !== "h" ? " selected" : ""}>minutes (0 = any)</option><option value="h"${S.ageUnit === "h" ? " selected" : ""}>hours (1-24)</option></select></span></label><p class="small muted" style="align-self:center">${rows.length ? "" : "Nothing posted that recently: "}older listings are probably gone; fresh scan = fresher list.</p></div>
+    <p class="small muted">Expected profit = what the best plan sells for (scrolling when it pays) minus the price. The “flip” column is the same without any scroll. Click a row's plan to read the steps.</p><div id="merch-table"></div><div id="merch-plan"></div>`,
     { sub: `${rows.length} listings with a positive expected profit${S.capital ? ` under ${meso(S.capital)}` : ""}. ${SCROLLS.length ? "" : "No scroll prices for this slot and stat yet: add them in Scrolls & rules."}` });
+  $("#m-age").addEventListener("change", (e) => { const unit = S.ageUnit === "h" ? "h" : "min"; const max = unit === "h" ? 24 : 59; S.ageValue = Math.max(0, Math.min(max, Number(e.target.value) || 0)); if (unit === "h" && S.ageValue < 1 && e.target.value !== "0") S.ageValue = 1; save(); renderMerch(); });
+  $("#m-unit").addEventListener("change", (e) => { S.ageUnit = e.target.value; S.ageValue = Math.min(S.ageValue || 0, S.ageUnit === "h" ? 24 : 59); if (S.ageUnit === "h" && S.ageValue < 1) S.ageValue = 0; save(); renderMerch(); });
   const draw = () => {
     $("#merch-table").innerHTML = table({ columns: [
       { key: "price", label: "Buy at", num: true, cell: (r) => meso(r.price) },
@@ -168,11 +206,26 @@ function renderData() {
   const o = DATA?.scan;
   $("#view-data").innerHTML = tile("Where the data comes from", `<ul class="small"><li>Listings: cozy.markets item page, saved by the Chrome extension into the hub (${o ? esc(ago(o.captured_at)) : "no scan yet"}, window ${esc(o?.window_label || "—")}).</li><li>Scroll odds: workbook / knowledge file (${esc(KB?.generated_at || "?")}).</li><li>Scroll prices: hub usual price from cozy.markets, else the workbook.</li></ul>
       <p class="small">To refresh: use “Get new listings” in the bar above (opens cozy.markets, the extension reads every listing of this item).</p>`, { sub: "Nothing is guessed: states without listings are interpolated and marked." })
+    + tile("Scan more gear", `<p class="small">Reads every listing (last 24 hours) of every item of a kind up to level 60, so Merching can rank them all. Takes a few minutes per kind; keep the cozy.markets tab open and untouched.</p>
+      <div class="form-row">${["Claw", "Gloves", "Earring", "Cape"].map((k) => `<button class="btn btn--primary btn--sm scan-kind" data-k="${k}" type="button">Scan all ${k}</button>`).join("")}</div><p id="scan-msg" class="small muted" role="status"></p>`, { sub: "Uses the extension: one polite request every 100 ms." })
     + tile("Still to collect", `<ul class="small"><li>Sold prices and history per item (needed to price resale by what actually sold).</li><li>Glove, cape and earring scroll prices beyond the ones above; Chaos rules.</li><li>Base stat range of each item (below / above average from the item's own range).</li></ul>`, { sub: "On the roadmap (section 3.1)." });
 }
 
-function renderAll() { renderSetup(); renderMerch(); renderBuild(); renderMarketStates(); renderScrolls(); renderData(); }
-async function refresh() { await loadItemData(); renderAll(); mountBar(); status(`${DATA?.item?.name || "Item"}: ${listings().length} listings.`); }
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest(".scan-kind"); if (!b) return;
+  const msg = $("#scan-msg"); b.disabled = true;
+  try {
+    const ids = (await hubEquip(b.dataset.k)).filter((i) => i.level == null || i.level <= 60).map((i) => i.id);
+    if (!ids.length) throw new Error("the hub has no " + b.dataset.k + " items yet: run the equipment database first (Sin Builder > Sources & data)");
+    msg.textContent = `Scanning ${ids.length} items…`;
+    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: 86400 } }, { onProgress: (t) => { msg.textContent = t; } });
+    msg.textContent = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved.`;
+    ITEMS = (await hub("/api/scanned-items", { ttl: 0 })).items.filter((i) => i.listing_count > 0 || i.id === S.itemId); renderSetup();
+  } catch (err) { msg.textContent = err.message; } finally { b.disabled = false; }
+});
+
+async function renderAll() { await renderSetup(); renderMerch(); renderBuild(); renderMarketStates(); renderScrolls(); renderData(); }
+async function refresh() { await loadItemData(); recompute(); await renderAll(); mountBar(); status(`${DATA?.item?.name || "Item"}: ${listings().length} listings.`); }
 
 function mountBar() {
   mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", url: `https://cozy.markets/items/${S.itemId}` }, job: { kind: "items-scan", params: { ids: [S.itemId], window_seconds: 86400 } },

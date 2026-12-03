@@ -49,3 +49,15 @@ assert.equal(conditionOf(L(1, 7, 37), clean).kind, "above average");
 assert.equal(conditionOf(L(1, 7, 34), clean).kind, "average");
 assert.equal(conditionOf(L(1, 3, 38), clean).kind, "pre-scrolled");
 console.log("scroll-lab engine tests passed");
+
+// Outliers and age
+import { cleanListings, withinMinutes } from "../lib/engine.mjs";
+const base = [L(1000, 7, 34), L(1100, 7, 34), L(1200, 7, 34), L(1300, 7, 34), L(100, 7, 34), L(9000, 7, 34)];
+const cl = cleanListings(base);
+assert.deepEqual(cl.removed.map((x) => x.price).sort((a, b) => a - b), [100, 9000]);
+assert.equal(cl.kept.length, 4);
+const now = Date.now();
+const aged = [{ price: 1, listed_at: new Date(now - 10 * 60000).toISOString() }, { price: 2, listed_at: new Date(now - 90 * 60000).toISOString() }, { price: 3 }];
+assert.deepEqual(withinMinutes(aged, 59, now).map((x) => x.price), [1]);
+assert.equal(withinMinutes(aged, 0, now).length, 3);
+console.log("clean/age tests passed");
