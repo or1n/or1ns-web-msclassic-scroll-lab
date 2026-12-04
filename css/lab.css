@@ -117,3 +117,5 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 
 .form-row .field { max-width: 15rem; }
 .field .stepper { max-width: 12rem; }
+
+.pick.is-unavailable { opacity: .45; filter: grayscale(1); } .pick.is-unavailable .pick__meta { color: var(--bad); font-weight: 700; }
