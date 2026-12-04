@@ -68,3 +68,34 @@ const chaos = { label: "chaos", success: 0.1, gain: 4, price: 10, destroyOnFail:
 const rc = solveValue({ s: 1, g: 4, scrolls: [chaos], market: mc });
 close(rc.value, -10 + 0.1 * 1000, "chaos EV"); assert.equal(rc.action, "scroll");
 console.log("chaos tests passed");
+
+// Listings that show slots but not the stat (Shoes, Hats...) count as the base value, so a scroll route exists.
+{
+  const { withStat, startsFromListings: sfl, buildCost: bc, buildMarket: bm } = await import("../lib/engine.mjs");
+  const raw = Array.from({ length: 5 }, (_, i) => ({ price: 10000 + i, slots: 5, stats: {} }));
+  const w = withStat(raw, "jump", 0);
+  assert.equal(w.filled, 5);
+  assert.equal(withStat([{ price: 1, slots: 5, stats: { jump: 2 } }], "jump", 0).filled, 0);
+  const z = withStat([{ price: 1, slots: 5, stats: { dex: 3, slots: 5 } }, { price: 2, slots: 5, stats: {} }], "jump", 0);
+  assert.equal(z.rows[0].stats.jump, 0); assert.equal(z.filled, 0); assert.equal(z.rows[1].stats.jump, undefined);   // read listing: absent = 0; unread one: left out
+  const scrolls = [{ label: "lesser", success: 1, gain: 1, price: 2500 }, { label: "int", success: 0.6, gain: 2, price: 100000 }];
+  const built = bc({ starts: sfl(w.rows, { stat: "jump" }), scrolls, market: bm(w.rows, { stat: "jump", maxSlots: 5 }), target: 4 });
+  assert.ok(built && built.policy.filter((p) => p.do === "scroll").length >= 4, "route exists for an unread stat");
+}
+console.log("unread-stat tests passed");
+
+// The if/else table tells the same story as the solver: expected value, probabilities add up, nothing sells at a guessed price.
+{
+  const { policyTable: pt, solveValue: sv, strictMarket: sm, buildMarket: bm2 } = await import("../lib/engine.mjs");
+  const mk = (price, s, g, n) => Array.from({ length: n }, () => ({ price, slots: s, stats: { watk: g } }));
+  const listed = [...mk(100, 2, 0, 3), ...mk(110, 1, 0, 3), ...mk(500, 1, 1, 3), ...mk(90, 0, 0, 3), ...mk(300, 0, 1, 3), ...mk(1000, 0, 2, 3)];
+  const mkt = sm(bm2(listed, { stat: "watk", maxSlots: 2 }));
+  const scrolls = [{ label: "greater", success: 0.1, gain: 1, price: 5, destroyOnFail: 0 }, { label: "lesser", success: 1, gain: 1, price: 20, destroyOnFail: 0 }];
+  const t = pt({ s: 2, g: 0, scrolls, market: mkt, price: 100 });
+  const v = sv({ s: 2, g: 0, scrolls, market: mkt });
+  assert.ok(Math.abs(t.value + 100 - v.value) < 1e-6, "table value matches solver");
+  const sold = t.rows.filter((r) => r.kind === "sell").reduce((a, r) => a + r.p, 0);
+  assert.ok(Math.abs(sold + t.destroyed - 1) < 1e-9, "probabilities add up to 1");
+  assert.ok(t.rows.every((r) => r.kind !== "sell" || r.listed >= 3), "only listed states are sold");
+}
+console.log("policy table tests passed");
