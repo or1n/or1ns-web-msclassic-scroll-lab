@@ -1,7 +1,7 @@
 // Scroll Lab: pick an item, then on ONE page see the cheapest route to a target stat (with every scroll step drawn per
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
-import { initShell } from "/shared/js/shell.mjs";
+import { initShell, loading } from "/shared/js/shell.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
 import { EYE_OPEN, EYE_OFF } from "/shared/js/bento.mjs";
@@ -501,18 +501,22 @@ function switchView(v) {
 }
 
 async function main() {
+  window.__appLoading = true;
   await initShell({ appId: "scroll-lab", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
+  loading.step("Reading scanned items", 0.5);
   try { await refreshScanned(); } catch (e) { status("The hub is off: " + e.message); return; }
   const q = new URLSearchParams(location.search);
   if (q.get("item")) S.itemId = Number(q.get("item"));
   if (q.get("stat")) S.stat = q.get("stat");
   $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
   bindPicker();
+  loading.step("Working out the routes", 0.8);
   await refresh();
   const hash = (location.hash || "").slice(1);
   if (["lab", "data"].includes(hash)) switchView(hash);
+  requestAnimationFrame(() => requestAnimationFrame(() => loading.done()));
 }
-main().catch((e) => { console.error(e); status("Error: " + e.message); });
+main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });
