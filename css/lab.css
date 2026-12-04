@@ -90,3 +90,30 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 .mcard__math { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
 .picker { max-height: 24rem; }
+
+.cat-tab--hot { color: #ff8a3d; }
+.hot-card { text-align: left; cursor: pointer; width: 100%; }
+.hot-card:hover { outline: 2px solid #ff8a3d; }
+.hot-head { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
+.hot-icon { width: 32px; height: 32px; object-fit: contain; flex: none; }
+.hot-card.is-on { outline: 2px solid #ff8a3d; }
+.hot-detail { margin-block: .75rem; display: grid; gap: .5rem; }
+.hot-detail__top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
+.stp { border: 1px solid var(--border); background: var(--panel-2); padding: .5rem .75rem; display: grid; gap: .25rem; }
+.stp header small { color: var(--muted); }
+.stp--end { border-left: 3px solid var(--accent); }
+.stp__if--ok { color: var(--good); }
+.stp__if--bad { color: var(--bad); }
+.steps-sum { display: grid; gap: .25rem; }
+.steps-sum ul { margin: 0; padding-left: 1.2rem; }
+
+/* the selected item's icon floats like the tiles above it: no box behind it; sections get room to breathe */
+.hero__icon { background: none; border: 0; box-shadow: none; }
+.kpis, .ladder, .mcards, .route-cards, .form-row { margin-block: var(--space-3); }
+.tile-surface > * + * { margin-top: var(--space-3); }
+
+.hchart { margin: 0 0 var(--space-3); } .hchart svg { width: 100%; height: auto; max-height: 160px; }
+
+.form-row .field { max-width: 15rem; }
+.field .stepper { max-width: 12rem; }
