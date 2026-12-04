@@ -90,7 +90,7 @@ function scrollIdsFor(cat) {
 // ---------- picker: categories, favourites, hide, sort, scan ----------
 function visibleItems(cat) {
   const list = (cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []).filter((i) => S.favs[i.id]) : (CAT[cat] || [])).filter((i) => i.level == null || i.level <= 70);
-  const pass = (i) => (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) && (S.job === "all" || i.job === S.job) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
+  const pass = (i) => (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) && (i.job === "Thief" || i.job === "Any") && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
   const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
   const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || (unavailable(a) - unavailable(b)) || by(a, b) || a.name.localeCompare(b.name));
   return { shown: sorted.filter((i) => !S.hidden[i.id]), hidden: sorted.filter((i) => S.hidden[i.id]) };
@@ -173,7 +173,6 @@ async function renderPicker() {
     <div class="pick-tools">
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
       ${genderSelect("p-gender")}
-      <label class="field"><span class="field__label">Class</span><select id="p-job"><option value="all">All</option><option${S.job === "Thief" ? " selected" : ""}>Thief</option><option${S.job === "Any" ? " selected" : ""}>Any</option></select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
       <label class="field"><span class="field__label">to</span><input id="p-lv2" type="number" min="0" max="200" value="${S.lvMax || ""}" placeholder="any"></label>
       <label class="field"><span class="field__label">Sort (★ favourites always first)</span><select id="p-sort">${[["level", "Level"], ["name", "Name"], ["class", "Class"], ["scanned", "Scanned first"]].map(([v, l]) => `<option value="${v}"${S.sort === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
