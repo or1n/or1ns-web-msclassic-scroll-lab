@@ -2,6 +2,7 @@
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
 import { initShell, loading } from "/shared/js/shell.mjs";
+import { settings as engineSettings } from "../lib/engine.mjs";
 import { npcPricesFor, getCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
@@ -24,7 +25,7 @@ const S = Object.assign({
   itemId: 699, cat: "Claw", stat: null, maxSlots: 7, sellQ: 25, fee: 3, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
   hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 0, lvMax: 0, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
-S.fee = 3; S.destroy = 0;   // the market takes 3% of every sale (set it yourself to change it)
+S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
 let pushTimer = null;
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
@@ -65,7 +66,8 @@ async function loadItem() {
 // pessimistic, never invented, and it is what makes the scroll route possible for those items.
 let UNREAD = 0;
 const baseOfStat = () => (S.unread != null && S.unread !== "" ? Number(S.unread) : Number(BASE[S.stat]) || 0);
-function recompute() { const w = withStat(DATA?.listings || [], S.stat, baseOfStat()); UNREAD = w.filled; CLEAN = cleanListings(w.rows, { stat: S.stat, low: S.low / 100, high: S.high / 100 }); }
+function recompute() {
+  engineSettings.riskTol = (Number(S.riskTol) || 0) / 100; const w = withStat(DATA?.listings || [], S.stat, baseOfStat()); UNREAD = w.filled; CLEAN = cleanListings(w.rows, { stat: S.stat, low: S.low / 100, high: S.high / 100 }); }
 const listings = () => CLEAN.kept;
 const unitOf = () => 1;   // every stat counts in whole points (a crit scroll adds +1, +2 ... percent points)
 const fmtG = (stat, g) => "+" + g + (stat === "critRate" || stat === "critDmg" ? "%" : "");
@@ -288,7 +290,7 @@ async function renderCompare(token, target) {
   for (const it of peers.filter((p) => ITEMSCANNED.has(p.id))) {
     if (token !== CMPTOKEN) return;
     $("#cmp-msg") && ($("#cmp-msg").textContent = `Comparing ${++i} of ${peers.length}: ${it.name}`);
-    const key = [it.id, S.stat, target, S.fee, S.sellQ, S.destroy].join("|");
+    const key = [it.id, S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol].join("|");
     if (!CMP.has(key)) {
       try {
         const [d, st] = await Promise.all([hub(`/api/listings?item_id=${it.id}`, { ttl: 60000 }), hub(`/api/item-stats?names=${encodeURIComponent(it.name)}`, { ttl: 60000 }).catch(() => ({}))]);
@@ -451,6 +453,7 @@ function assumptionsHtml() {
     <p class="small muted">Known and fixed: ${S.maxSlots} upgrade slots when clean (from the item), 3% market tax on every sale, and each scroll's own destroy chance (Chaos: 50% on failure).</p>
     <div class="form-row">
     <label class="field"><span class="field__label" title="Used only where the market has no sold or listed data for a state: resale = this percentile of the listings in that state">Resale percentile (%)</span><input id="f-q" type="number" min="0" max="100" value="${S.sellQ}"></label>
+    <label class="field"><span class="field__label" title="Use the 10% scroll first when that costs at most this share of the plan with the best average: a failed one is sold with one slot less. 0 = always the best average.">Try the 10% scroll first (% I accept to lose)</span><input id="f-risk" type="number" min="0" max="50" value="${S.riskTol ?? 5}"></label>
     <label class="field"><span class="field__label">Capital cap (meso, 0 = none)</span><input id="f-cap" type="number" min="0" step="100000" value="${S.capital}"></label>
     <label class="field"><span class="field__label" title="Below this share of the usual price for its state a listing is treated as a mistake or already gone.">Hide below (% of usual)</span><input id="f-low" type="number" min="0" max="100" value="${S.low}"></label>
     <label class="field"><span class="field__label">Hide above (% of usual)</span><input id="f-high" type="number" min="100" max="2000" value="${S.high}"></label></div>
@@ -459,7 +462,7 @@ function assumptionsHtml() {
 function bindAssumptions() {
   const ch = $("#citizen-host"); if (ch) bindCitizenBox(ch, () => { NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); refresh(); });
   const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); renderLab(); });
-  num("#f-q", "sellQ"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
+  num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
 function renderScrollRules() {
   const rows = SCROLLS.map((x) => ({ ...x }));
