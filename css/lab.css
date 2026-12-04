@@ -119,3 +119,5 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 .field .stepper { max-width: 12rem; }
 
 .pick.is-unavailable { opacity: .45; filter: grayscale(1); } .pick.is-unavailable .pick__meta { color: var(--bad); font-weight: 700; }
+.citizen-details { margin-bottom: var(--space-3); } .citizen-details summary { cursor: pointer; font-weight: 700; }
+.citizen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); }
