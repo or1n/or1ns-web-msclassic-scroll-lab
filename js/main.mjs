@@ -6,7 +6,7 @@ import { settings as engineSettings } from "../lib/engine.mjs";
 import { npcPricesFor, getCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
-import { EYE_OPEN, EYE_OFF } from "/shared/js/bento.mjs";
+import { EYE_OPEN, eyeButton } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
 import { cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
@@ -102,7 +102,7 @@ function visibleItems(cat) {
 const unavailable = (i) => i.usual == null && !(i.listings > 0);
 const tileHtml = (i, hiddenSection) => `<div class="pick-wrap"><button type="button" role="option" class="pick${i.id === S.itemId ? " is-on" : ""}${ITEMSCANNED.has(i.id) ? "" : " is-dim"}${unavailable(i) ? " is-unavailable" : ""}" data-id="${i.id}" aria-selected="${i.id === S.itemId}" title="${esc(i.name)}${i.level != null ? " · Lv" + i.level : ""}${i.job ? " · " + esc(i.job) : ""}${ITEMSCANNED.has(i.id) ? "" : " · no scan yet"}">${iconOf(i)}<span class="pick__name">${esc(i.name)}</span><small class="pick__meta">${unavailable(i) ? "Not available" : (i.level != null ? "Lv" + i.level : "") + (i.job ? " · " + esc(i.job) : "")}</small></button>
   <button type="button" class="pick-act pick-fav${S.favs[i.id] ? " is-on" : ""}" data-fav="${i.id}" title="${S.favs[i.id] ? "Remove from favourites" : "Favourite: shows first"}" aria-pressed="${!!S.favs[i.id]}">★</button>
-  <button type="button" class="pick-act pick-eye" data-eye="${i.id}" title="${hiddenSection ? "Show this item again" : "Hide this item"}" aria-label="${hiddenSection ? "Unhide" : "Hide"} ${esc(i.name)}">${hiddenSection ? EYE_OPEN : EYE_OFF}</button></div>`;
+  ${eyeButton({ hidden: !!hiddenSection, label: i.name, attrs: `data-eye="${i.id}"`, size: "sm", overlay: true, hideTitle: "Hide this item", showTitle: "Show this item again" })}</div>`;
 const STAT_CHIPS = [["watk", "W.ATK", "good"], ["luk", "LUK", "good"], ["dex", "DEX", "good"], ["str", "STR", ""], ["int", "INT", ""], ["wdef", "W.DEF", ""], ["mdef", "M.DEF", ""], ["critDamage", "CRIT DMG", "good"], ["critRate", "CRIT RATE", "good"], ["acc", "ACC", ""], ["avoid", "AVOID", ""], ["slots", "SLOTS", ""], ["req_level", "REQ LV", ""]];
 const heroChips = (it) => STAT_CHIPS.map(([k, label, tone]) => {
   const v = it.stats?.[k]?.value; if (v == null) return "";
