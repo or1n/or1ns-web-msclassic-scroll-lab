@@ -2,6 +2,7 @@
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
 import { initShell, loading } from "/shared/js/shell.mjs";
+import { npcPricesFor, getCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
 import { EYE_OPEN, EYE_OFF } from "/shared/js/bento.mjs";
@@ -37,7 +38,7 @@ const SLOT_OF = { Claw: "claw", Gloves: "gloves", Earring: "earring", Cape: "cap
 const CAT = {};                       // category -> items from the hub
 let BASE = {};   // the open item's own stats (slots, base values) from the hub
 let SCROLLMKT = null;   // what each scroll costs now and whether anybody lists it (last 24 h listings)
-let NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, HOTBUSY = false, CLEAN = { kept: [], removed: [] };
+let NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, HOTBUSY = false, CLEAN = { kept: [], removed: [] };
 
 // ---------- data ----------
 const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
@@ -144,7 +145,7 @@ const whereOf = (l) => [l.channel != null ? "Ch " + l.channel : null, l.room != 
 const hotCard = (r, i) => `<button type="button" class="mcard hot-card${i === HOTOPEN ? " is-on" : ""}" data-hot="${i}" title="Click for the exact steps">
   <header class="mcard__top"><span class="hot-head">${iconOf(r.item, "hot-icon")}<b class="mcard__price">${esc(r.item.name)}</b></span><span class="mcard__profit pos">+${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
   <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${esc(STAT_LABEL[r.stat] || r.stat)}</small>${fmtG(r.stat, r.g)} now</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${TIER_GLYPH[r.firstTier] || "📜"} first: ${esc(r.firstScroll || "")}</span>${r.bestEnd ? `<span class="badge badge--muted" title="The best result and how often it happens">best: ${fmtG(r.stat, r.bestEnd.g)} (${pct(r.bestEnd.p, 0)} of tries)</span>` : ""}</div>
-  <div class="mcard__math"><span>buy ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>sells ~${meso(r.gross)} on average</span></div>
+  <div class="mcard__math"><span>buy ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>you get ~${meso(r.gross)} on average</span></div>
   <div class="mcard__math muted"><span>🕒 listed ${esc(ago(r.listing.listed_at))}</span><span>📍 ${esc(whereOf(r.listing) || "place unknown")}</span><span>👤 ${esc(r.listing.shop || "seller unknown")}${r.listing.shop_title ? ` · 🏪 “${esc(r.listing.shop_title)}”` : ""}</span></div></button>`;
 let HOTOPEN = -1;
 const stateName = (stat) => (s, g) => `${s} slot${s === 1 ? "" : "s"} left, ${fmtG(stat, g)} ${STAT_LABEL[stat] || stat}`;
@@ -401,8 +402,8 @@ function renderLab() {
   const cardHtml = (r, i) => `<article class="mcard" data-i="${i}">
       <header class="mcard__top"><b class="mcard__price">${meso(r.price)}</b><span class="mcard__profit ${r.profit >= 0 ? "pos" : "neg"}">${r.profit >= 0 ? "+" : ""}${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
       <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${esc(STAT_LABEL[S.stat] || S.stat)}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${esc(conditionOf({ slots: r.s, stats: { [S.stat]: r.g } }, clean, { stat: S.stat, maxSlots: S.maxSlots }).kind)}</span>${r.vsMedian != null ? `<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
-      <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${esc(r.firstTier || "lesser")}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + esc(r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted">→ sells for ~${meso(r.gross)}</span></div>
-      <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sells ~${meso(r.gross)}</span></div>
+      <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${esc(r.firstTier || "lesser")}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + esc(r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted" title="The market takes 3% of every sale">→ sells for ~${meso(r.gross / 0.97)}, you receive ~${meso(r.gross)} after the 3% tax</span></div>
+      <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>= you get ~${meso(r.gross)}</span></div>
       <footer class="mcard__who"><span title="Seller's shop name">${r.shop ? "🏪 " + esc(r.shop) : '<span class="muted">seller unknown (scan again)</span>'}</span>${r.shop_title ? `<span class="muted mcard__title">“${esc(r.shop_title)}”</span>` : ""}<span class="muted">${r.channel != null ? "Ch " + r.channel : ""}${r.room != null ? " · Room " + r.room : ""}${r.map_name ? " · " + esc(r.map_name) : ""}${r.listed_at ? " · " + esc(ago(r.listed_at)) : ""}</span>
         <span class="mcard__acts"><button type="button" class="btn btn--sm" data-plan="${i}">Steps</button><button type="button" class="btn btn--sm btn--ghost" data-gone="${i}" title="Gone, sold or fake: remove it from the data for good">Unavailable</button></span></footer>
     </article>`;
@@ -446,7 +447,8 @@ function renderLab() {
 }
 
 function assumptionsHtml() {
-  return `<p class="small muted">Known and fixed: ${S.maxSlots} upgrade slots when clean (from the item), 3% market tax on every sale, and each scroll's own destroy chance (Chaos: 50% on failure).</p>
+  return `<details class="citizen-details" open><summary>Your citizenship (which NPC prices you can use)</summary><div id="citizen-host">${citizenBoxHtml()}</div></details>
+    <p class="small muted">Known and fixed: ${S.maxSlots} upgrade slots when clean (from the item), 3% market tax on every sale, and each scroll's own destroy chance (Chaos: 50% on failure).</p>
     <div class="form-row">
     <label class="field"><span class="field__label" title="Used only where the market has no sold or listed data for a state: resale = this percentile of the listings in that state">Resale percentile (%)</span><input id="f-q" type="number" min="0" max="100" value="${S.sellQ}"></label>
     <label class="field"><span class="field__label">Capital cap (meso, 0 = none)</span><input id="f-cap" type="number" min="0" step="100000" value="${S.capital}"></label>
@@ -455,6 +457,7 @@ function assumptionsHtml() {
     <p class="small muted">${CLEAN.removed.length ? `${CLEAN.removed.length} listing(s) hidden as mistakes: ${CLEAN.removed.slice(0, 4).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${CLEAN.removed.length > 4 ? ", …" : ""}.` : "No listing was hidden as a mistake."}</p>`;
 }
 function bindAssumptions() {
+  const ch = $("#citizen-host"); if (ch) bindCitizenBox(ch, () => { NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); refresh(); });
   const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); renderLab(); });
   num("#f-q", "sellQ"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
@@ -500,7 +503,7 @@ async function main() {
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
   loading.step("Reading scanned items", 0.5);
-  try { const n = await hub("/api/npc-shops", { ttl: 600000 }); NPCSCROLL = Object.fromEntries(Object.entries(n.cheapest || {}).map(([k, v]) => [k.replace(/ price$/i, "").trim().toLowerCase(), v])); } catch { /* no NPC shop data yet */ }
+  try { const n = await hub("/api/npc-shops", { ttl: 600000 }); NPCSHOPS = n.shops || []; NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); } catch { /* no NPC shop data yet */ }
   try { await refreshScanned(); } catch (e) { status("The hub is off: " + e.message); return; }
   const q = new URLSearchParams(location.search);
   if (q.get("item")) S.itemId = Number(q.get("item"));
