@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { buildMarket, strictMarket, cleanListings, withStat, withinMinutes, buildCost, routeTable, startsFromListings, quantile } from "../lib/engine.mjs";
 import { hotWays } from "../lib/hot.mjs";
+import * as MODEL from "../../hub/formulas/market-model.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
 const HUB = arg("hub", "http://127.0.0.1:8770"), LEVELS = arg("levels", "40,50").split(",").map(Number), ASOF = arg("asof", "scan"), OUT = arg("out", null), FEE = Number(arg("fee", 3)) / 100;
@@ -17,6 +18,7 @@ const lines = [];
 const out = (s = "") => { lines.push(s); };
 
 const scanned = (await j("/api/scanned-items")).items;
+const CAL = await j("/api/market-calibration").catch(() => null);
 const claws = scanned.filter((i) => /^claw$/i.test(i.site_sub || "") && LEVELS.includes(i.level) && i.listing_count > 0);
 const scrollItems = (await j("/api/items?category=Scrolls&limit=500")).items.filter((i) => /^Claw Attack Scroll/.test(i.name));
 const facts = (await (await fetch(HUB + "/data/knowledge/scrolls.json")).json()).scrolls.filter((s) => /^Claw Attack Scroll/.test(s.name));
@@ -103,15 +105,17 @@ for (const c of claws) {
   produce(allStarts.filter((q) => q.n >= 3), "### Making a finished claw yourself, from starts you can buy again and again (3+ listings)", "Cheapest expected way to END UP with at least that W.ATK: buy, scroll, sell failures, start again (all scrolls, prices above). Margin counts the market fee.");
   produce(allStarts, "### The same with every start, including one-off listings (1 or 2 of that state)", "Cheaper starts exist, but only 1 or 2 are for sale: you can do it once, not every day.");
   // ways: the three views
-  const set = [{ item: { id: c.id, name: c.name, category: "Claw" }, listings: all, maxSlots: 7, base: { watk: 0 }, scrollsByStat: { watk: usable } }];
+  const own = CAL?.items?.[c.id];
+  const cal = CAL ? { ...(own || {}), homogeneous: false, stress: own?.factor ?? CAL.priors?.Scrolls ?? 0.76 } : null;
+  const set = [{ item: { id: c.id, name: c.name, category: "Claw" }, listings: all, maxSlots: 7, base: { watk: 0 }, scrollsByStat: { watk: usable }, cal }];
   for (const mode of ["steady", "outliers", "all"]) {
-    const ways = hotWays(set, { mode, now: ref, top: 8, sellQ: 0.25, fee: FEE });
+    const ways = hotWays(set, { mode, now: ref, top: 8, sellQ: 0.25, fee: FEE, model: MODEL, survival: CAL?.survival });
     out();
     out(`### Ways to buy and resell, ${mode} view: ${ways.length}`);
     if (!ways.length) { out("None right now."); continue; }
-    out("| Buy | Slots | W.ATK now | Plan | Average profit | Return | Wins | Worst | Best | Trust | Tier | Listed | Where |");
-    out("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const x of ways) out(`| ${m(x.price)} | ${x.s} | +${x.g} | ${x.kind === "flip" ? "resell as is" : x.firstScroll} | ${m(x.profit)} | ${pc(x.roi)} | ${pc(x.stats.pProfit)} | ${m(x.stats.worst)} | ${m(x.stats.best)} | ${m(x.robust)} | ${x.tier} | ${x.listing?.listed_at ? Math.round((ref - Date.parse(x.listing.listed_at)) / 60000) + " min before scan" : ""} | ${[x.listing?.channel != null ? "Ch " + x.listing.channel : null, x.listing?.room != null ? "Room " + x.listing.room : null].filter(Boolean).join(" ")} |`);
+    out("| Buy | Slots | W.ATK now | Plan | Average profit | If sales pay less (stress) | Return | Wins | Worst | Best | Trust | Still there | Tier | Listed | Where |");
+    out("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const x of ways) out(`| ${m(x.price)} | ${x.s} | +${x.g} | ${x.kind === "flip" ? "resell as is" : x.firstScroll} | ${m(x.profit)} | ${m(x.robustValues?.stress)} | ${pc(x.roi)} | ${pc(x.stats.pProfit)} | ${m(x.stats.worst)} | ${m(x.stats.best)} | ${m(x.robust)} | ${pc(x.pAvail)} | ${x.tier} | ${x.listing?.listed_at ? Math.round((ref - Date.parse(x.listing.listed_at)) / 60000) + " min before scan" : ""} | ${[x.listing?.channel != null ? "Ch " + x.listing.channel : null, x.listing?.room != null ? "Room " + x.listing.room : null].filter(Boolean).join(" ")} |`);
   }
   // undervalued: any listed state well under its own typical price (not only the cheapest)
   const under = [];

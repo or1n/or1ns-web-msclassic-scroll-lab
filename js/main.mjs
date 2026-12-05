@@ -12,6 +12,7 @@ import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bind
 import { cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
 import { hotWays, HOT_MODES } from "../lib/hot.mjs";
 import { allocate } from "../lib/risk.mjs";
+import * as MODEL from "/formulas/market-model.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { getGender, setGender, genderOf, genderOk, genderSelect } from "/shared/js/gender.mjs";
@@ -121,8 +122,8 @@ const catTabs = () => `<div class="cat-tabs" role="tablist" aria-label="Item cat
 // Buying only from listings of the last hour (older ones are gone or sniped); prices come from every listing; a failed scroll
 // is only resold at a price somebody really lists. Click a way to see exactly what to buy and what to do at every step.
 let HOTINFO = { stale: 0, newest: null };
-let HOTSETS = [];
-const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100 });
+let HOTSETS = [], CAL = null;   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
+const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
 function computeWays() {
   const opt = hotOptions();
   const ways = hotWays(HOTSETS, opt);
@@ -142,10 +143,12 @@ async function loadHot(onProgress) {
     const base = Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x?.value]));
     const scrollsByStat = {};
     for (const stat of statsFor(slot)) scrollsByStat[stat] = usable(scrollSet({ slot, stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL }));
-    sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url }, listings: D.listings || [], maxSlots: base.slots || 7, base, scrollsByStat });
+    const own = CAL?.items?.[it.id], cal = CAL ? { ...(own || { perDay: null, clearDays: null, prior: true }), homogeneous: own?.category === "Scrolls", stress: own?.factor ?? CAL.priors?.Scrolls ?? CAL.priors?._all ?? 0.76 } : null;   // stress = what a sale pays as a share of the asks (the item's own, else the scrolls')
+    sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url }, listings: D.listings || [], maxSlots: base.slots || 7, base, scrollsByStat, cal });
     onProgress?.(++done, ITEMMETA.length);
   };
   await ensureScrollMarket();
+  try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { CAL = null; }
   const queue = [...ITEMMETA];
   await Promise.all(Array.from({ length: 6 }, async () => { for (let it; (it = queue.shift()); ) { try { await one(it); } catch { done++; } } }));
   HOTSETS = sets;
@@ -161,7 +164,11 @@ const riskChips = (r) => {
     <span class="badge badge--muted" title="Worst and best ending, counting the purchase and every scroll">worst ${meso(x.worst)} · best ${meso(x.best)}</span>
     ${r.robust != null ? `<span class="badge badge--${r.robust > 0 ? "good" : "bad"}" title="The same way valued on the 6 hour, 24 hour and all-listings price lists: the worst of them is the profit to trust">trust ${meso(r.robust)}</span>` : ""}
     ${r.units ? `<span class="badge badge--muted" title="Half-Kelly: how many to buy so your pile grows fastest, with the capital cap you set">buy up to ${r.units}</span>` : ""}
-    ${r.kind === "flip" ? '<span class="badge badge--muted" title="Just resell it: no scrolling">flip</span>' : ""}`;
+    ${r.kind === "flip" ? '<span class="badge badge--muted" title="Just resell it: no scrolling">flip</span>' : ""}
+    ${r.pAvail != null ? `<span class="badge badge--${r.pAvail >= 0.85 ? "good" : r.pAvail >= 0.65 ? "info" : "warn"}" title="Chance this listing is still there when you arrive (${S.reactionMin ?? 30} min): older listings last longer, a bargain goes faster. Measured from the hub's repeated scans.">still there ~${pct(r.pAvail, 0)}</span>` : ""}
+    ${r.robustValues?.stress != null ? `<span class="badge badge--${r.robustValues.stress > 0 ? "good" : "warn"}" title="If sales pay only ${pct(r.stress, 0)} of the asked price (what the hub's sales show), the average profit is this. Gear sells at the cheap end of its state, so this is the number to be careful with.">at ${pct(r.stress, 0)} of asks: ${meso(r.robustValues.stress)}</span>` : ""}
+    ${r.sellDays != null ? `<span class="badge badge--muted" title="${r.perDay ? "About " + Math.round(r.perDay) + " of these sell a day. " : ""}A price at this share of the asks waits about this long. Profit per day tied up: ${r.roiPerDay != null ? pct(r.roiPerDay, 1) : "?"}">~${r.sellDays < 1 ? Math.round(r.sellDays * 24) + " h" : r.sellDays.toFixed(1) + " d"} to sell</span>` : ""}
+    ${r.bookShort ? '<span class="badge badge--warn" title="Fewer scrolls are listed than a full set needs">scrolls short</span>' : ""}`;
 };
 const hotCard = (r, i) => `<button type="button" class="mcard hot-card${i === HOTOPEN ? " is-on" : ""}" data-hot="${i}" title="Click for the exact steps">
   <header class="mcard__top"><span class="hot-head">${iconOf(r.item, "hot-icon")}<b class="mcard__price">${esc(r.item.name)}</b></span><span class="mcard__profit pos">+${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
@@ -189,7 +196,7 @@ function hotDetail(r) {
 async function renderHot() {
   HOTOPEN = -1;
   const host = $("#picker");
-  host.innerHTML = catTabs() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`;
+  host.innerHTML = catTabs() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`;
   if (!HOT && !HOTBUSY) { HOTBUSY = true; try { HOT = await loadHot((d, n) => { const m = $("#hot-msg"); if (m) m.textContent = `Reading ${d} of ${n} items…`; }); } finally { HOTBUSY = false; } }
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
   const plan = $("#hot-plan"); if (plan) plan.innerHTML = hotPlan(HOT || []);
@@ -229,9 +236,9 @@ function bindPicker() {
   const root = $("#picker");
   root.addEventListener("change", async (e) => {
     const id = e.target.id;
-    if (id !== "hot-minp" && id !== "hot-minroi") return;
+    if (id !== "hot-minp" && id !== "hot-minroi" && id !== "hot-react") return;
     const v = Number(e.target.value); if (!(v > 0)) return;
-    if (id === "hot-minp") S.minP = v; else S.minRoi = v;
+    if (id === "hot-minp") S.minP = v; else if (id === "hot-react") S.reactionMin = v; else S.minRoi = v;
     save(); HOT = computeWays(); await renderHot();
   });
   root.addEventListener("click", async (e) => {
