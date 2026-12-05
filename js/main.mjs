@@ -24,7 +24,7 @@ const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
 const $ = (s, r = document) => r.querySelector(s);
 const KEY = "scroll-lab.v2";
 const S = Object.assign({
-  itemId: 699, cat: "Claw", stat: null, maxSlots: 7, sellQ: 25, fee: 3, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
+  itemId: 699, cat: "Claw", stat: null, sellBasis: "realistic", maxSlots: 7, sellQ: 25, fee: 3, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
   hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 0, lvMax: 0, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
@@ -54,6 +54,7 @@ async function loadCategory(cat) { if (!CAT[cat]) { try { CAT[cat] = await hubEq
 async function loadItem() {
   status("Loading listings…");
   DATA = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 });
+  if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* the lab then values at asks */ } }
   const slot = slotOf();
   const stats = statsFor(slot);
   if (!S.stat || !stats.includes(S.stat)) S.stat = (KB?.scroll_stats?.[slot] || [])[0] || stats[0] || "watk";
@@ -73,7 +74,9 @@ function recompute() {
 const listings = () => CLEAN.kept;
 const unitOf = () => 1;   // every stat counts in whole points (a crit scroll adds +1, +2 ... percent points)
 const fmtG = (stat, g) => "+" + g + (stat === "critRate" || stat === "critDmg" ? "%" : "");
-const market = () => buildMarket(listings(), { stat: S.stat, maxSlots: S.maxSlots, sellQuantile: S.sellQ / 100, fee: S.fee / 100 });
+/** What a sale pays as a share of the asked price (measured by the hub from real sales): the item's own, else its category's, else the market's. 1 when you chose to value at asks. */
+const sellFactorFor = (id, cat) => { if (S.sellBasis === "asks" || !CAL) return 1; const own = CAL.items?.[id]; return own?.factor ?? CAL.priors?.[cat] ?? CAL.priors?._all ?? 1; };
+const market = () => buildMarket(listings(), { stat: S.stat, maxSlots: S.maxSlots, sellQuantile: S.sellQ / 100, fee: S.fee / 100, sellFactor: sellFactorFor(DATA?.item?.id, DATA?.item?.site_sub || DATA?.item?.category) });
 const active = () => usable(SCROLLS).map((x) => ({ ...x }));
 const gLabel = (g) => fmtG(S.stat, g);
 const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${gLabel(g)}`;
@@ -338,14 +341,14 @@ async function renderCompare(token, target) {
   for (const it of peers.filter((p) => ITEMSCANNED.has(p.id))) {
     if (token !== CMPTOKEN) return;
     $("#cmp-msg") && ($("#cmp-msg").textContent = `Comparing ${++i} of ${peers.length}: ${it.name}`);
-    const key = [it.id, S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol].join("|");
+    const key = [it.id, S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol, S.sellBasis].join("|");
     if (!CMP.has(key)) {
       try {
         const [d, st] = await Promise.all([hub(`/api/listings?item_id=${it.id}`, { ttl: 60000 }), hub(`/api/item-stats?names=${encodeURIComponent(it.name)}`, { ttl: 60000 }).catch(() => ({}))]);
         const o = Object.values(st.stats || {})[0] || {}, slots = o.slots?.value || S.maxSlots, base = Number(o[S.stat]?.value) || 0, npc = Number(o.npc_price?.value) || 0;
         const w = withStat(d.listings || [], S.stat, base);
         const kept = cleanListings(w.rows, { stat: S.stat, low: S.low / 100, high: S.high / 100 }).kept;
-        const mk = buildMarket(kept, { stat: S.stat, maxSlots: slots, sellQuantile: S.sellQ / 100, fee: S.fee / 100 });
+        const mk = buildMarket(kept, { stat: S.stat, maxSlots: slots, sellQuantile: S.sellQ / 100, fee: S.fee / 100, sellFactor: sellFactorFor(it.id, it.site_sub || it.category) });
         const strict = strictMarket(mk, { npc });
         const buyable = preferFresh(kept, { key: (l) => (l.slots ?? l.stats?.slots) + "|" + l.stats?.[S.stat] });
         const below = startsFromListings(buyable, { stat: S.stat }).filter((x) => x.g < target);
@@ -513,6 +516,7 @@ function assumptionsHtml() {
     <p class="small muted">Known and fixed: ${S.maxSlots} upgrade slots when clean (from the item), 3% market tax on every sale, and each scroll's own destroy chance (Chaos: 50% on failure).</p>
     <div class="form-row">
     <label class="field"><span class="field__label" title="Used only where the market has no sold or listed data for a state: resale = this percentile of the listings in that state">Resale percentile (%)</span><input id="f-q" type="number" min="0" max="100" value="${S.sellQ}"></label>
+    <label class="field"><span class="field__label" title="Realistic: a sale pays what the hub's sales show against the asked price (about ${Math.round(sellFactorFor(DATA?.item?.id, DATA?.item?.site_sub || DATA?.item?.category) * 100)}% for this item). Asked prices: value resales at the asks, as the old lab did.">Resale value basis</span><select id="f-basis"><option value="realistic"${S.sellBasis !== "asks" ? " selected" : ""}>Realistic sales</option><option value="asks"${S.sellBasis === "asks" ? " selected" : ""}>Asked prices</option></select></label>
     <label class="field"><span class="field__label" title="Use the 10% scroll first when that costs at most this share of the plan with the best average: a failed one is sold with one slot less. 0 = always the best average.">Try the 10% scroll first (% I accept to lose)</span><input id="f-risk" type="number" min="0" max="50" value="${S.riskTol ?? 5}"></label>
     <label class="field"><span class="field__label">Capital cap (meso, 0 = none)</span><input id="f-cap" type="number" min="0" step="100000" value="${S.capital}"></label>
     <label class="field"><span class="field__label" title="Below this share of the usual price for its state a listing is treated as a mistake or already gone.">Hide below (% of usual)</span><input id="f-low" type="number" min="0" max="100" value="${S.low}"></label>
@@ -522,6 +526,7 @@ function assumptionsHtml() {
 function bindAssumptions() {
   const ch = $("#citizen-host"); if (ch) bindCitizenBox(ch, () => { NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); refresh(); });
   const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); renderLab(); });
+  $("#f-basis").addEventListener("change", (e) => { S.sellBasis = e.target.value; save(); recompute(); renderLab(); });
   num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
 function renderScrollRules() {
