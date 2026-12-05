@@ -122,11 +122,12 @@ const catTabs = () => `<div class="cat-tabs" role="tablist" aria-label="Item cat
 // Buying only from listings of the last hour (older ones are gone or sniped); prices come from every listing; a failed scroll
 // is only resold at a price somebody really lists. Click a way to see exactly what to buy and what to do at every step.
 let HOTINFO = { stale: 0, newest: null };
-let HOTSETS = [], CAL = null;   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
+let HOTSETS = [], CAL = null, HOTFUNNEL = null;   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
 const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
 function computeWays() {
   const opt = hotOptions();
   const ways = hotWays(HOTSETS, opt);
+  HOTFUNNEL = ways.funnel || null;
   const older = ways.length ? [] : hotWays(HOTSETS, { ...opt, mode: "all", freshMinutes: 1e9 });       // would exist from older listings: they are gone by now
   const times = HOTSETS.flatMap((x) => x.listings.map((l) => Date.parse(l.listed_at || 0))).filter(Boolean);
   const win = (HOT_MODES[opt.mode] || HOT_MODES.all).minutes;
@@ -201,6 +202,7 @@ async function renderHot() {
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
   const plan = $("#hot-plan"); if (plan) plan.innerHTML = hotPlan(HOT || []);
   body.innerHTML = HOT?.length ? `<div class="mcards">${HOT.map(hotCard).join("")}</div><p class="small muted">${HOT.length} way${HOT.length === 1 ? "" : "s"} found${HOT.length < 20 ? ": that is all the data supports right now." : "."}</p>`
+    : HOTFUNNEL && HOTFUNNEL.listings ? `<p class="empty">Nothing passes every test. Of ${HOTFUNNEL.listings} listings checked (${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).label)}): ${HOTFUNNEL.pay} pay on average, ${HOTFUNNEL.wins} of those win often enough, ${HOTFUNNEL.trusted} still pay on every price list including "sales pay less than the asks", ${HOTFUNNEL.there} are probably still there. Loosen "Wins at least", or scan again for fresh listings.</p>`
     : `<p class="empty">No way right now: ${HOTINFO.fresh ? `${HOTINFO.fresh} listings from the last hour were checked and none makes a profit once failed scrolls are resold only at really listed prices` : `none of your scanned listings was posted in the last hour${HOTINFO.newest ? ` (the newest one is ${esc(ago(HOTINFO.newest))})` : ""}`}${HOTINFO.stale ? `; ${HOTINFO.stale} way${HOTINFO.stale === 1 ? "" : "s"} would exist from older listings, but those are gone or sniped by now` : ""}. Scan the items again (“Get new listings” above, or pick a category and scan it) and come back.</p>`;
 }
 
