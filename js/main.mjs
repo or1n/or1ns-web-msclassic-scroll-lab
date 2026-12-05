@@ -10,7 +10,8 @@ import { EYE_OPEN, eyeButton } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
 import { cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
-import { hotWays } from "../lib/hot.mjs";
+import { hotWays, HOT_MODES } from "../lib/hot.mjs";
+import { allocate } from "../lib/risk.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { getGender, setGender, genderOf, genderOk, genderSelect } from "/shared/js/gender.mjs";
@@ -23,7 +24,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const KEY = "scroll-lab.v2";
 const S = Object.assign({
   itemId: 699, cat: "Claw", stat: null, maxSlots: 7, sellQ: 25, fee: 3, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
-  hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 0, lvMax: 0, target: null, custom: {},
+  hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 0, lvMax: 0, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
 let pushTimer = null;
@@ -120,6 +121,17 @@ const catTabs = () => `<div class="cat-tabs" role="tablist" aria-label="Item cat
 // Buying only from listings of the last hour (older ones are gone or sniped); prices come from every listing; a failed scroll
 // is only resold at a price somebody really lists. Click a way to see exactly what to buy and what to do at every step.
 let HOTINFO = { stale: 0, newest: null };
+let HOTSETS = [];
+const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100 });
+function computeWays() {
+  const opt = hotOptions();
+  const ways = hotWays(HOTSETS, opt);
+  const older = ways.length ? [] : hotWays(HOTSETS, { ...opt, mode: "all", freshMinutes: 1e9 });       // would exist from older listings: they are gone by now
+  const times = HOTSETS.flatMap((x) => x.listings.map((l) => Date.parse(l.listed_at || 0))).filter(Boolean);
+  const win = (HOT_MODES[opt.mode] || HOT_MODES.all).minutes;
+  HOTINFO = { stale: older.length, newest: times.length ? new Date(Math.max(...times)).toISOString() : null, fresh: HOTSETS.reduce((n, x) => n + freshOnly(x.listings, win).length, 0), win };
+  return ways;
+}
 async function loadHot(onProgress) {
   const sets = [];
   let done = 0;
@@ -136,20 +148,38 @@ async function loadHot(onProgress) {
   await ensureScrollMarket();
   const queue = [...ITEMMETA];
   await Promise.all(Array.from({ length: 6 }, async () => { for (let it; (it = queue.shift()); ) { try { await one(it); } catch { done++; } } }));
-  const opt = { fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20 };
-  const ways = hotWays(sets, opt);
-  const older = ways.length ? [] : hotWays(sets, { ...opt, freshMinutes: 1e9 });       // would exist from older listings: they are gone by now
-  const times = sets.flatMap((x) => x.listings.map((l) => Date.parse(l.listed_at || 0))).filter(Boolean);
-  HOTINFO = { stale: older.length, newest: times.length ? new Date(Math.max(...times)).toISOString() : null, fresh: sets.reduce((n, x) => n + freshOnly(x.listings).length, 0) };
-  return ways;
+  HOTSETS = sets;
+  return computeWays();
 }
 const whereOf = (l) => [l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, l.map_name].filter(Boolean).join(" · ");
+const TIER_TEXT = { sure: ["Sure", "good", "Wins in (almost) every outcome"], steady: ["Steady", "info", "Pays on average and wins most of the time"], gamble: ["Gamble", "warn", "Pays on average but loses often: a few big wins pay for many losses"], skip: ["Skip", "bad", "Does not pay on average"] };
+const riskChips = (r) => {
+  if (!r.stats) return "";
+  const t = TIER_TEXT[r.tier] || TIER_TEXT.skip, x = r.stats;
+  return `<span class="badge badge--${t[1]}" title="${esc(t[2])}">${t[0]}</span>
+    <span class="badge badge--muted" title="How often this way ends with a profit">wins ${pct(x.pProfit, 0)}</span>
+    <span class="badge badge--muted" title="Worst and best ending, counting the purchase and every scroll">worst ${meso(x.worst)} · best ${meso(x.best)}</span>
+    ${r.robust != null ? `<span class="badge badge--${r.robust > 0 ? "good" : "bad"}" title="The same way valued on the 6 hour, 24 hour and all-listings price lists: the worst of them is the profit to trust">trust ${meso(r.robust)}</span>` : ""}
+    ${r.units ? `<span class="badge badge--muted" title="Half-Kelly: how many to buy so your pile grows fastest, with the capital cap you set">buy up to ${r.units}</span>` : ""}
+    ${r.kind === "flip" ? '<span class="badge badge--muted" title="Just resell it: no scrolling">flip</span>' : ""}`;
+};
 const hotCard = (r, i) => `<button type="button" class="mcard hot-card${i === HOTOPEN ? " is-on" : ""}" data-hot="${i}" title="Click for the exact steps">
   <header class="mcard__top"><span class="hot-head">${iconOf(r.item, "hot-icon")}<b class="mcard__price">${esc(r.item.name)}</b></span><span class="mcard__profit pos">+${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
   <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${esc(STAT_LABEL[r.stat] || r.stat)}</small>${fmtG(r.stat, r.g)} now</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${TIER_GLYPH[r.firstTier] || "📜"} first: ${esc(r.firstScroll || "")}</span>${r.bestEnd ? `<span class="badge badge--muted" title="The best result and how often it happens">best: ${fmtG(r.stat, r.bestEnd.g)} (${pct(r.bestEnd.p, 0)} of tries)</span>` : ""}</div>
+  <div class="mcard__chips">${riskChips(r)}</div>
   <div class="mcard__math"><span>buy ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>you get ~${meso(r.gross)} on average</span></div>
   <div class="mcard__math muted"><span>🕒 listed ${esc(ago(r.listing.listed_at))}</span><span>📍 ${esc(whereOf(r.listing) || "place unknown")}</span><span>👤 ${esc(r.listing.shop || "seller unknown")}${r.listing.shop_title ? ` · 🏪 “${esc(r.listing.shop_title)}”` : ""}</span></div></button>`;
 let HOTOPEN = -1;
+/** What to buy with the capital you set: the best risk-adjusted ways, spread out (no more than 40% in one). */
+function hotPlan(ways) {
+  if (!S.capital || !ways.length) return "";
+  const plan = allocate(ways.map((w) => ({ key: w, invested: w.invested, stats: w.stats, tier: w.tier, stock: w.listing?.stock || 1 })), S.capital, { maxShare: 0.4 });
+  if (!plan.picks.length) return `<p class="small muted">With ${meso(S.capital)} no sure or steady way fits.</p>`;
+  return `<section class="tile-surface pad"><h3 class="hero__name">Plan for ${meso(S.capital)}</h3>
+    <p class="small muted">Sure and steady ways only, best risk-adjusted first, never more than 40% in one. Ends are treated as independent.</p>
+    <div class="stat-chips"><span class="stat-chip stat-chip--good"><small>put in</small>${meso(plan.put)}</span><span class="stat-chip stat-chip--good"><small>expected profit</small>+${meso(plan.ev)}</span><span class="stat-chip"><small>typical swing</small>± ${meso(plan.sd)}</span><span class="stat-chip"><small>every one wins</small>${pct(plan.pAllProfit, 0)}</span></div>
+    <ol class="small">${plan.picks.map((p) => `<li><b>${esc(p.way.key.item.name)}</b> ${p.units > 1 ? "× " + p.units + " " : ""}at ${meso(p.way.key.price)} → ${meso(p.way.stats.ev)} on average (${TIER_TEXT[p.way.tier]?.[0] || ""}, wins ${pct(p.way.stats.pProfit, 0)})</li>`).join("")}</ol></section>`;
+}
 const stateName = (stat) => (s, g) => `${s} slot${s === 1 ? "" : "s"} left, ${fmtG(stat, g)} ${STAT_LABEL[stat] || stat}`;
 function hotDetail(r) {
   const l = r.listing || {};
@@ -159,9 +189,10 @@ function hotDetail(r) {
 async function renderHot() {
   HOTOPEN = -1;
   const host = $("#picker");
-  host.innerHTML = catTabs() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing from the <b>last hour</b> to buy (older ones are gone or sniped), the scroll steps, and what the result sells for. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div id="hot-detail"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`;
+  host.innerHTML = catTabs() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`;
   if (!HOT && !HOTBUSY) { HOTBUSY = true; try { HOT = await loadHot((d, n) => { const m = $("#hot-msg"); if (m) m.textContent = `Reading ${d} of ${n} items…`; }); } finally { HOTBUSY = false; } }
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
+  const plan = $("#hot-plan"); if (plan) plan.innerHTML = hotPlan(HOT || []);
   body.innerHTML = HOT?.length ? `<div class="mcards">${HOT.map(hotCard).join("")}</div><p class="small muted">${HOT.length} way${HOT.length === 1 ? "" : "s"} found${HOT.length < 20 ? ": that is all the data supports right now." : "."}</p>`
     : `<p class="empty">No way right now: ${HOTINFO.fresh ? `${HOTINFO.fresh} listings from the last hour were checked and none makes a profit once failed scrolls are resold only at really listed prices` : `none of your scanned listings was posted in the last hour${HOTINFO.newest ? ` (the newest one is ${esc(ago(HOTINFO.newest))})` : ""}`}${HOTINFO.stale ? `; ${HOTINFO.stale} way${HOTINFO.stale === 1 ? "" : "s"} would exist from older listings, but those are gone or sniped by now` : ""}. Scan the items again (“Get new listings” above, or pick a category and scan it) and come back.</p>`;
 }
@@ -196,9 +227,17 @@ let pickerBound = false;
 function bindPicker() {
   if (pickerBound) return; pickerBound = true;
   const root = $("#picker");
+  root.addEventListener("change", async (e) => {
+    const id = e.target.id;
+    if (id !== "hot-minp" && id !== "hot-minroi") return;
+    const v = Number(e.target.value); if (!(v > 0)) return;
+    if (id === "hot-minp") S.minP = v; else S.minRoi = v;
+    save(); HOT = computeWays(); await renderHot();
+  });
   root.addEventListener("click", async (e) => {
     const cat = e.target.closest("[data-cat]"), fav = e.target.closest("[data-fav]"), eye = e.target.closest("[data-eye]"), pick = e.target.closest(".pick");
-    const hot = e.target.closest("[data-hot]"), hotLab = e.target.closest("[data-hot-lab]");
+    const hot = e.target.closest("[data-hot]"), hotLab = e.target.closest("[data-hot-lab]"), hotMode = e.target.closest("[data-hot-mode]");
+    if (hotMode) { S.hotMode = hotMode.dataset.hotMode; save(); HOT = computeWays(); await renderHot(); return; }
     if (e.target.closest("[data-hot-close]")) { HOTOPEN = -1; $("#hot-detail").innerHTML = ""; $("#hot-body")?.querySelectorAll(".hot-card.is-on").forEach((x) => x.classList.remove("is-on")); return; }
     if (hotLab && HOT) { const r = HOT[Number(hotLab.dataset.hotLab)]; if (r) { S.cat = r.item.category; S.itemId = r.item.id; S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; S.unread = null; save(); await refresh(); $("#lab")?.scrollIntoView({ behavior: "smooth" }); } return; }
     if (hot && HOT) {

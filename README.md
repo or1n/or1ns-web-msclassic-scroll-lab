@@ -6,7 +6,8 @@ Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-w
 
 ## What it does
 
-- Hot: the best ways to make meso, with the if/else tree of what to do after each scroll.
+- Hot: the best ways to make meso, with the if/else tree of what to do after each scroll, in three views: **Outliers** (listings of the last hour that pay a high percentage), **Steady** (listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists and win most of the time) and **All**.
+- Risk on every way: how often it ends with a profit, the worst and best ending, a Sure / Steady / Gamble tag, the profit to trust (the worst of the price lists), how many to buy (half-Kelly) and a plan that spreads your capital over the best ways (`lib/risk.mjs`, tested in `tests/risk.test.mjs`).
 - Merching: expected profit per listing from the last hour, using listed states only and a 3% market tax.
 - Scroll rules and NPC shop prices (the cheaper of market and NPC), market states and filters.
 
