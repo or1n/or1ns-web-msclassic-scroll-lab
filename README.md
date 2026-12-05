@@ -9,6 +9,8 @@ Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-w
 - Hot: the best ways to make meso, with the if/else tree of what to do after each scroll, in three views: **Outliers** (listings of the last hour that pay a high percentage), **Steady** (listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists and win most of the time) and **All**.
 - Risk on every way: how often it ends with a profit, the worst and best ending, a Sure / Steady / Gamble tag, the profit to trust (the worst of the price lists), how many to buy (half-Kelly) and a plan that spreads your capital over the best ways (`lib/risk.mjs`, tested in `tests/risk.test.mjs`).
 - Merching: expected profit per listing from the last hour, using listed states only and a 3% market tax.
+- Market report: `node tools/claw-report.mjs` (hub on) checks every claw of the levels you give (default 40 and 50) against every claw scroll on the 1h, 6h and 24h price lists: the finished-claw price ladder, what each finished state costs to make against what it sells for (chance a try finishes, mesos tied up, how many starts are for sale), plain flips, listings under their own state's typical price, and the Hot ways. `--levels`, `--asof now|scan`, `--out file.md`. Reports are written to `apps/hub/data/research/reports/` (not committed).
+- The lab's "Every target the market shows" table now also shows what a finished state sells for, the margin if you make and sell it, the chance a try finishes, the mesos tied up per try and how many starts are for sale.
 - Scroll rules and NPC shop prices (the cheaper of market and NPC), market states and filters.
 
 ## Run

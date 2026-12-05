@@ -420,11 +420,23 @@ function renderLab() {
         <div class="rcard"><small>Start from</small><b>${cur.built ? meso(cur.built.start.price) : "—"}</b><span>${cur.built ? esc(stateLabel(cur.built.start.s, cur.built.start.g)) : ""}</span></div>
       </div>${why}
       ${cur.built ? (() => { const tb = routeTable(cur.built); const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; return planHtml({ summary: routeSummary(tb, { start: cur.built.start.price, cost: cur.built.cost, batch: S.batch || 5 }), tree: stepsHtml(tb, { state: nm }) }); })() : ""}
-      <details class="more"><summary>Every target the market shows</summary><div id="ladder"></div></details>`,
+      <details class="more"><summary>Every target the market shows: what it costs to make and what it sells for</summary><div id="ladder"></div></details>`,
       { sub: "Start from the best clean (or part-scrolled) listing, scroll slot by slot, sell what fails, buy again if needed. Each column is one slot." });
   const targets = [...new Set(m.cells.map((c) => c.g))].sort((a, b) => a - b).filter((g) => g > lo);
-  const ladder = targets.map((t) => { const r = one(t); return { target: t, scroll: r.built?.cost ?? null, finished: r.finished?.price ?? null, best: r.built && r.finished ? (r.built.cost < r.finished.price ? "scroll" : "buy finished") : r.built ? "scroll" : r.finished ? "buy finished" : "—", saving: r.built && r.finished ? r.finished.price - r.built.cost : null }; });
-  const drawLadder = () => { $("#ladder").innerHTML = table({ columns: [{ key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) }, { key: "scroll", label: "Scroll route", num: true, cell: (r) => (r.scroll == null ? "—" : r.scroll < 0 ? `<span class="pos">profit ${meso(-r.scroll)}</span>` : meso(r.scroll)) }, { key: "finished", label: "Buy finished", num: true, cell: (r) => meso(r.finished) }, { key: "best", label: "Cheaper" }, { key: "saving", label: "Saving (scroll)", num: true, cell: (r) => (r.saving == null ? "—" : `<span class="${r.saving >= 0 ? "pos" : "neg"}">${meso(r.saving)}</span>`) }], rows: ladder, sort: sorts.ladder }); };
+  const ladder = targets.map((t) => {
+    const r = one(t);
+    // making it yourself and SELLING it: what the finished state sells for (after the fee), the margin over the cost to make it, how often one try finishes, and the mesos a try ties up
+    const sell = m.price(0, t).value ?? null, rt = r.built ? (() => { try { return routeTable(r.built); } catch { return null; } })() : null;
+    const startCell = r.built ? m.cells.find((c) => c.s === r.built.start.s && c.g === r.built.start.g) : null;
+    return { target: t, scroll: r.built?.cost ?? null, finished: r.finished?.price ?? null, best: r.built && r.finished ? (r.built.cost < r.finished.price ? "scroll" : "buy finished") : r.built ? "scroll" : r.finished ? "buy finished" : "—", saving: r.built && r.finished ? r.finished.price - r.built.cost : null,
+      sell, margin: sell != null && r.built ? sell - r.built.cost : null, marginPct: sell != null && r.built && r.built.cost > 0 ? (sell - r.built.cost) / r.built.cost : null, chance: rt ? rt.done : null, capital: r.built ? r.built.start.price + (rt?.spend ?? 0) : null, startN: startCell?.n ?? null };
+  });
+  const drawLadder = () => { $("#ladder").innerHTML = table({ columns: [{ key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) }, { key: "scroll", label: "Scroll route", num: true, cell: (r) => (r.scroll == null ? "—" : r.scroll < 0 ? `<span class="pos">profit ${meso(-r.scroll)}</span>` : meso(r.scroll)) }, { key: "finished", label: "Buy finished", num: true, cell: (r) => meso(r.finished) }, { key: "best", label: "Cheaper" }, { key: "saving", label: "Saving (scroll)", num: true, cell: (r) => (r.saving == null ? "—" : `<span class="${r.saving >= 0 ? "pos" : "neg"}">${meso(r.saving)}</span>`) },
+    { key: "sell", label: "Sells for (after fee)", num: true, cell: (r) => (r.sell == null ? "—" : meso(r.sell)) },
+    { key: "margin", label: "Margin if you make and sell it", num: true, cell: (r) => (r.margin == null ? "—" : `<span class="${r.margin >= 0 ? "pos" : "neg"}">${meso(r.margin)}${r.marginPct != null ? ` <small>(${pct(r.marginPct, 0)})</small>` : ""}</span>`) },
+    { key: "chance", label: "A try finishes", num: true, cell: (r) => (r.chance == null ? "—" : pct(r.chance, 0)) },
+    { key: "capital", label: "Mesos tied up per try", num: true, cell: (r) => (r.capital == null ? "—" : meso(r.capital)) },
+    { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? `<span class="neg" title="Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat">${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }); };
   drawLadder(); bindSort($("#ladder"), sorts.ladder, drawLadder);
   $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(e.target.value) || 5)); save(); renderLab(); });
   $("#b-target").addEventListener("change", (e) => { S.target = Number(e.target.value); save(); renderLab(); });
