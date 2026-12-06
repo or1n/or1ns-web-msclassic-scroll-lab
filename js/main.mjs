@@ -338,12 +338,18 @@ async function scan(ids, what, extra = {}) {
   if (scanning) { msg.textContent = "A scan is already running."; return; }
   if (!ids.length) { msg.textContent = "Nothing to scan."; return; }
   scanning = true; msg.textContent = `Asking the extension to scan ${ids.length} item(s) (${what})…`;
+  // the progress also goes to the status bar: a redraw of the page must not hide it
+  const say = (t) => { msg.textContent = t; try { status(t); } catch { /* status bar optional */ } };
   try {
-    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: (Number(S.scanHours) || 24) * 3600, ...extra } }, { onProgress: (t) => { msg.textContent = t; } });
-    msg.textContent = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved${j.result?.rate_limited ? ` (the site slowed us down ${j.result.rate_limited}×, handled)` : ""}.`;
+    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: (Number(S.scanHours) || 24) * 3600, ...extra } }, { onProgress: (t) => say(t) });
+    LAST_SCAN = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved${j.result?.rate_limited ? ` (the site slowed us down ${j.result.rate_limited}×, handled)` : ""}.`;
+    say(LAST_SCAN);
     await refreshScanned(); await refresh();
-  } catch (err) { msg.textContent = err.message; } finally { scanning = false; }
+    // the redraw replaces the message line: show the last result again, so "Scan N variants" never looks like it did nothing
+    const m2 = $("#scan-msg"); if (m2) m2.textContent = LAST_SCAN;
+  } catch (err) { LAST_SCAN = err.message; say(err.message); } finally { scanning = false; }
 }
+let LAST_SCAN = "";
 async function refreshScanned() { try { ITEMMETA = (await hub("/api/scanned-items", { ttl: 0 })).items.filter((i) => i.listing_count > 0); ITEMSCANNED = new Set(ITEMMETA.map((i) => i.id)); HOT = null; } catch { /* optional */ } }
 
 // ---------- the item page ----------
@@ -522,11 +528,15 @@ function renderLab() {
   const rows = ranked.map((r) => {
     const c = m.cells.find((x) => x.s === r.s && x.g === r.g);
     const l = listings().find((x) => x.price === r.price && (x.slots ?? x.stats?.slots) === r.s && x.stats?.[S.stat] === r.g && (x.listed_at ?? null) === (r.listed_at ?? null)) || {};
-    return { ...r, vsMedian: c?.median ? r.price / c.median : null, channel: l.channel ?? null, room: l.room ?? null, shop: l.shop ?? null, shop_title: l.shop_title ?? null, map_name: l.map_name ?? null, sig: l.sig ?? null, was: l.was ?? null };
+    return { ...r, vsMedian: c?.median ? r.price / c.median : null, channel: l.channel ?? null, room: l.room ?? null, shop: l.shop ?? null, shop_title: l.shop_title ?? null, map_name: l.map_name ?? null, sig: l.sig ?? null, was: l.was ?? null, stats: l.stats ?? {}, slotsLeft: l.slots ?? l.stats?.slots ?? null };
   });
+  // every stat this listing shows (accuracy, crit, slots, attack, magic attack...): a listing below its usual value is explained by these
+  const STAT_NAMES = { slots: "Slots", watk: "W.ATK", matk: "M.ATK", luk: "LUK", dex: "DEX", str: "STR", int: "INT", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump", req_level: "Req Lv" };
+  const statLine = (r) => Object.keys(STAT_NAMES).filter((k) => Number.isFinite(r.stats?.[k]) && r.stats[k] !== 0).map((k) => `${STAT_NAMES[k]} ${esc(String(r.stats[k]))}`).join(" · ");
   const cardHtml = (r, i) => `<article class="mcard" data-i="${i}">
       <header class="mcard__top"><b class="mcard__price">${meso(r.price)}</b><span class="mcard__profit ${r.profit >= 0 ? "pos" : "neg"}">${r.profit >= 0 ? "+" : ""}${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
       <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${esc(STAT_LABEL[S.stat] || S.stat)}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${esc(conditionOf({ slots: r.s, stats: { [S.stat]: r.g } }, clean, { stat: S.stat, maxSlots: S.maxSlots }).kind)}</span>${r.vsMedian != null ? `<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
+      <div class="mcard__stats small">${statLine(r) || '<span class="muted">no stats saved for this listing</span>'}</div>
       <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${esc(r.firstTier || "lesser")}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + esc(r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted" title="The market takes 3% of every sale">→ sells for ~${meso(r.gross / 0.97)}, you receive ~${meso(r.gross)} after the 3% tax</span></div>
       <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>= you get ~${meso(r.gross)}</span></div>
       <footer class="mcard__who"><span title="Seller's shop name">${r.shop ? "🏪 " + esc(r.shop) : '<span class="muted">seller unknown (scan again)</span>'}</span>${r.shop_title ? `<span class="muted mcard__title">“${esc(r.shop_title)}”</span>` : ""}<span class="muted">${r.channel != null ? "Ch " + r.channel : ""}${r.room != null ? " · Room " + r.room : ""}${r.map_name && !/^free market\s*<\d+>$/i.test(String(r.map_name).trim()) ? " · " + esc(r.map_name) : ""}${r.listed_at ? " · " + esc(ago(r.listed_at)) : ""}</span>
