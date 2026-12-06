@@ -127,12 +127,46 @@ const catTabs = () => `<div class="cat-tabs" role="tablist" aria-label="Item cat
 // Buying only from listings of the last hour (older ones are gone or sniped); prices come from every listing; a failed scroll
 // is only resold at a price somebody really lists. Click a way to see exactly what to buy and what to do at every step.
 let HOTINFO = { stale: 0, newest: null };
-let HOTSETS = [], CAL = null, HOTFUNNEL = null;   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
+let HOTSETS = [], CAL = null, HOTFUNNEL = null, HOTHIDDEN = 0;
+/** Can this character wear the item? Class (an item for "Any" class fits all) and level. */
+const JOBWORD = { warrior: "warrior", mage: "mage", magician: "mage", bowman: "bowman", archer: "bowman", thief: "thief", pirate: "pirate" };
+function canWear(item, c) {
+  if (!item || !c) return true;
+  const ij = String(item.job ?? "").toLowerCase(), cj = JOBWORD[String(c.job).toLowerCase()] || String(c.job).toLowerCase();
+  const jobOk = !ij || ij === "any" || ij === "all" || ij.includes(cj) || cj === "any";
+  const lvOk = item.level == null || !(Number(c.level) > 0) || Number(item.level) <= Number(c.level);
+  return jobOk && lvOk;
+}
+const charsHtml = () => {
+  const cs = S.chars || [];
+  return `<section class="tile-surface pad" id="chars-box"><h2 class="hero__name">Your characters</h2><p class="small muted">Add the characters you play. Ways that scroll gear none of the ticked characters can wear are hidden (a plain flip stays, it needs no wearing). With none ticked, everything shows.</p>
+    <div class="filters">${cs.map((c) => `<label class="chip chip--char"><input type="checkbox" data-char-on="${c.id}"${c.on ? " checked" : ""}> <strong>${esc(c.name)}</strong> <span class="muted small">${esc(c.job)} Lv ${esc(c.level)}</span> <button type="button" class="btn btn--ghost btn--sm" data-char-del="${c.id}" aria-label="Remove ${esc(c.name)}">×</button></label>`).join("") || '<span class="muted small">No characters yet.</span>'}</div>
+    <div class="filters"><label class="field"><span class="field__label">Name</span><input id="ch-name" maxlength="24" placeholder="Skid"></label>
+      <label class="field"><span class="field__label">Class</span><select id="ch-job">${["Warrior", "Mage", "Bowman", "Thief", "Pirate"].map((j) => `<option>${j}</option>`).join("")}</select></label>
+      <label class="field"><span class="field__label">Level</span><input id="ch-lv" type="number" min="1" max="200" value="50" style="width:5rem"></label>
+      <button type="button" class="btn btn--sm btn--primary" id="ch-add">Add character</button>
+      <label class="small" style="display:inline-flex;gap:.4rem;align-items:center"><input type="checkbox" id="ch-all"${S.showAllWays ? " checked" : ""}> Show ways I cannot wear too</label></div>
+    ${HOTHIDDEN ? `<p class="small muted">${HOTHIDDEN} way${HOTHIDDEN === 1 ? "" : "s"} hidden: no ticked character can wear that gear.</p>` : ""}</section>`;
+};
+const again = async () => { if (HOTSETS.length) HOT = computeWays(); await renderHot(); };   // the characters changed: work the ways out again from the data already read
+document.addEventListener("click", (e) => {
+  if (e.target.closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true }]; save(); again(); return; }
+  const d = e.target.closest("[data-char-del]"); if (d) { e.preventDefault(); S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target.closest?.("[data-char-on]"); if (t) { const c = (S.chars || []).find((x) => x.id === t.dataset.charOn); if (c) { c.on = t.checked; save(); again(); } return; }
+  if (e.target.id === "ch-all") { S.showAllWays = e.target.checked; save(); again(); }
+});   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
 const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
 function computeWays() {
   const opt = hotOptions();
-  const ways = hotWays(HOTSETS, opt);
-  HOTFUNNEL = ways.funnel || null;
+  let ways = hotWays(HOTSETS, opt);
+  const funnel = ways.funnel || null;
+  // your characters: a way that scrolls gear none of your active characters can wear is hidden (a plain flip stays: it needs no wearing)
+  const act = (S.chars || []).filter((c) => c.on);
+  HOTHIDDEN = 0;
+  if (act.length && !S.showAllWays) { const keep = ways.filter((w) => w.kind === "flip" || act.some((c) => canWear(w.item, c))); HOTHIDDEN = ways.length - keep.length; keep.funnel = funnel; ways = keep; }
+  HOTFUNNEL = funnel;
   const older = ways.length ? [] : hotWays(HOTSETS, { ...opt, mode: "all", freshMinutes: 1e9 });       // would exist from older listings: they are gone by now
   const times = HOTSETS.flatMap((x) => x.listings.map((l) => Date.parse(l.listed_at || 0))).filter(Boolean);
   const win = (HOT_MODES[opt.mode] || HOT_MODES.all).minutes;
@@ -150,7 +184,7 @@ async function loadHot(onProgress) {
     const scrollsByStat = {};
     for (const stat of statsFor(slot)) scrollsByStat[stat] = usable(scrollSet({ slot, stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL }));
     const own = CAL?.items?.[it.id], cal = CAL ? { ...(own || { perDay: null, clearDays: null, prior: true }), homogeneous: own?.category === "Scrolls", stress: own?.factor ?? CAL.priors?.Scrolls ?? CAL.priors?._all ?? 0.76 } : null;   // stress = what a sale pays as a share of the asks (the item's own, else the scrolls')
-    sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url }, listings: D.listings || [], maxSlots: base.slots || 7, base, scrollsByStat, cal });
+    sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url, job: it.job ?? null, level: it.level ?? null }, listings: D.listings || [], maxSlots: base.slots || 7, base, scrollsByStat, cal });
     onProgress?.(++done, ITEMMETA.length);
   };
   await ensureScrollMarket();
@@ -202,7 +236,7 @@ function hotDetail(r) {
 async function renderHot() {
   HOTOPEN = -1;
   const host = $("#picker");
-  host.innerHTML = catTabs() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`;
+  host.innerHTML = catTabs() + charsHtml() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`;
   if (!HOT && !HOTBUSY) { HOTBUSY = true; try { HOT = await loadHot((d, n) => { const m = $("#hot-msg"); if (m) m.textContent = `Reading ${d} of ${n} items…`; }); } finally { HOTBUSY = false; } }
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
   const plan = $("#hot-plan"); if (plan) plan.innerHTML = hotPlan(HOT || []);
