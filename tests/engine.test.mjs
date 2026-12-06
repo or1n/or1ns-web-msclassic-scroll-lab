@@ -99,3 +99,16 @@ console.log("unread-stat tests passed");
   assert.ok(t.rows.every((r) => r.kind !== "sell" || r.listed >= 3), "only listed states are sold");
 }
 console.log("policy table tests passed");
+
+// price fences: honest spread stays, a godly and a bricked price are cut
+{
+  const { priceFences, cleanListings } = await import("../lib/engine.mjs");
+  const base = [100, 105, 98, 110, 95, 102, 108, 99, 104, 101, 97, 106].map((p) => p * 1000);
+  const f = priceFences(base);
+  if (!(f.lo < 95000 && f.hi > 110000)) throw new Error("fence should include the honest range: " + JSON.stringify(f));
+  if (priceFences([1, 2, 3])) throw new Error("too few prices: no fence");
+  const rows = [...base, 900000, 8000].map((price) => ({ price, slots: null, stats: {} }));
+  const out = cleanListings(rows, { stat: "watk" });
+  if (out.removed.length !== 2 || !/scrolled/.test(out.removed.find((r) => r.price === 900000).reason) || !/bricked/.test(out.removed.find((r) => r.price === 8000).reason)) throw new Error("outliers not tagged: " + JSON.stringify(out.removed.map((r) => [r.price, r.reason])));
+  console.log("price fence tests passed");
+}
