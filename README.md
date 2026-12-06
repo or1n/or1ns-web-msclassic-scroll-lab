@@ -40,3 +40,10 @@ This repo holds methods (code, algorithms, parsers, tests). Personal data (saved
 ## Saving changes
 
 From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node --test tests`), refuses private-looking files, commits and pushes.
+
+## What changed (December 2026)
+- Characters sit at the top of the item picker; "Only what my ticked characters can wear" hides gear none of them can use.
+- Each category has an eye icon to hide it; hidden categories are listed and can be shown again.
+- Every listing card shows its stats (slots, attack, magic attack, accuracy, crit).
+- "Scan N" keeps its result after the page redraws, and progress also goes to the status bar.
+- Listings place text drops "Free Market <n>".
