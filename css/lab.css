@@ -120,3 +120,15 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 .pick.is-unavailable { opacity: .45; filter: grayscale(1); } .pick.is-unavailable .pick__meta { color: var(--bad); font-weight: 700; }
 .citizen-details { margin-bottom: var(--space-3); } .citizen-details summary { cursor: pointer; font-weight: 700; }
 .citizen-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); }
+
+/* the Hot card: put in, get back, profit; and a box that says what kind of way it is */
+.hot-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .4rem 0; }
+.hot-sum__b { display: grid; gap: .1rem; padding: .45rem .6rem; border-radius: 8px; border: 1px solid var(--border, #8884); background: color-mix(in srgb, currentColor 5%, transparent); }
+.hot-sum__b small { opacity: .7; text-transform: uppercase; letter-spacing: .05em; font-size: .68rem; } .hot-sum__b b { font-size: 1.05rem; } .hot-sum__b span { font-size: .72rem; opacity: .75; }
+.hot-sum__b--profit { border-color: var(--good, #2a7); background: color-mix(in srgb, var(--good, #2a7) 14%, transparent); } .hot-sum__b--profit b { color: var(--good, #2a7); }
+.tier-box { display: grid; gap: .1rem; padding: .4rem .6rem; border-radius: 8px; border: 1px solid; margin: .3rem 0; }
+.tier-box b { font-size: .95rem; } .tier-box span { font-size: .78rem; } .tier-box em { font-size: .74rem; opacity: .85; font-style: normal; }
+.tier-box--sure { border-color: #2a9d5c; background: color-mix(in srgb, #2a9d5c 16%, transparent); }
+.tier-box--steady { border-color: #3b82c4; background: color-mix(in srgb, #3b82c4 16%, transparent); }
+.tier-box--gamble { border-color: #d19a1f; background: color-mix(in srgb, #d19a1f 18%, transparent); }
+.tier-box--skip { border-color: #8886; }
