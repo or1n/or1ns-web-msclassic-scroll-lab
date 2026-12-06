@@ -279,7 +279,8 @@ function bindPicker() {
 }
 let scanning = false;
 async function scan(ids, what, extra = {}) {
-  const msg = $("#scan-msg");
+  // the message line exists only in the item picker; from the variants table (or anywhere else) it goes to the status bar instead of failing silently
+  const msg = $("#scan-msg") || { set textContent(t) { status(t); } };
   if (scanning) { msg.textContent = "A scan is already running."; return; }
   if (!ids.length) { msg.textContent = "Nothing to scan."; return; }
   scanning = true; msg.textContent = `Asking the extension to scan ${ids.length} item(s) (${what})…`;
