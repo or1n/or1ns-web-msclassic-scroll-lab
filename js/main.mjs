@@ -11,6 +11,8 @@ const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
 import { cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
 import { hotWays, HOT_MODES } from "../lib/hot.mjs";
+import { addMathTab } from "/shared/js/math-logic.mjs";
+import { labMath } from "./math-panel.mjs";
 import { allocate } from "../lib/risk.mjs";
 import * as MODEL from "/formulas/market-model.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
@@ -25,7 +27,7 @@ const $ = (s, r = document) => r.querySelector(s);
 const KEY = "scroll-lab.v2";
 const S = Object.assign({
   itemId: 699, cat: "Claw", stat: null, sellBasis: "realistic", maxSlots: 7, sellQ: 25, fee: 3, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
-  hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 0, lvMax: 0, target: null, custom: {},
+  hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 30, lvMax: 60, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
 let pushTimer = null;
@@ -36,8 +38,8 @@ const save = () => {
 };
 const sorts = { merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
 const status = (t) => { $("#status").textContent = t; };
-const CATS = ["Claw", "Gloves", "Earring", "Cape", "Hat", "Top", "Bottom", "Overall", "Shoes"];
-const SLOT_OF = { Claw: "claw", Gloves: "gloves", Earring: "earring", Cape: "cape", Hat: "hat", Top: "top", Bottom: "bottom", Overall: "overall", Shoes: "shoes" };
+const CATS = ["Claw", "Dagger", "Bow", "Crossbow", "Spear", "Polearm", "One-Handed Sword", "One-Handed Axe", "One-Handed Blunt Weapon", "Two-Handed Sword", "Two-Handed Axe", "Two-Handed Blunt Weapon", "Wand", "Staff", "Gloves", "Earring", "Cape", "Hat", "Top", "Bottom", "Overall", "Shoes", "Shield"];
+const SLOT_OF = { Dagger: "dagger", Bow: "bow", Crossbow: "crossbow", Spear: "spear", Polearm: "polearm", "One-Handed Sword": "ohsword", "One-Handed Axe": "ohaxe", "One-Handed Blunt Weapon": "ohblunt", "Two-Handed Sword": "thsword", "Two-Handed Axe": "thaxe", "Two-Handed Blunt Weapon": "thblunt", Wand: "wand", Staff: "staff", Shield: "shield", Claw: "claw", Gloves: "gloves", Earring: "earring", Cape: "cape", Hat: "hat", Top: "top", Bottom: "bottom", Overall: "overall", Shoes: "shoes" };
 const CAT = {};                       // category -> items from the hub
 let BASE = {};   // the open item's own stats (slots, base values) from the hub
 let SCROLLMKT = null;   // what each scroll costs now and whether anybody lists it (last 24 h listings)
@@ -83,7 +85,7 @@ const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${gLabel(g)}`;
 // Merching only looks at listings of the last hour (older ones are gone or sniped); you may narrow it, never widen it. Older listings still set prices.
 const ageMinutes = () => Math.max(1, Math.min(60, S.ageValue ? S.ageValue * (S.ageUnit === "h" ? 60 : 1) : 60));
 
-const SCROLL_PREFIX = { Claw: ["Claw ", "Dagger "], Gloves: ["Gloves "], Earring: ["Earring "], Cape: ["Cape "], Hat: ["Hat "], Top: ["Topwear "], Bottom: ["Bottomwear "], Overall: ["Overall Armor "], Shoes: ["Shoes "] };
+const SCROLL_PREFIX = { Claw: ["Claw "], Dagger: ["Dagger "], Bow: ["Bow "], Crossbow: ["Crossbow "], Spear: ["Spear "], Polearm: ["Polearm "], "One-Handed Sword": ["One-Handed Sword "], "One-Handed Axe": ["One-Handed Axe "], "One-Handed Blunt Weapon": ["One-Handed Blunt Weapon "], "Two-Handed Sword": ["Two-handed Sword "], "Two-Handed Axe": ["Two-handed Axe "], "Two-Handed Blunt Weapon": ["Two-handed Blunt Weapon "], Wand: ["Wand "], Staff: ["Staff "], Shield: ["Shield "], Gloves: ["Gloves "], Earring: ["Earring "], Cape: ["Cape "], Hat: ["Hat "], Top: ["Topwear "], Bottom: ["Bottomwear "], Overall: ["Overall Armor "], Shoes: ["Shoes "] };
 // Only the scrolls that matter for a slot (its stats, the chosen stat first), not every family: stat scrolls (DEX, LUK, crit...) come before filler like Accuracy.
 function scrollIdsFor(cat) {
   const cats = cat === "Fav" ? CATS : [cat];
@@ -98,7 +100,7 @@ function scrollIdsFor(cat) {
 // ---------- picker: categories, favourites, hide, sort, scan ----------
 function visibleItems(cat) {
   const list = (cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []).filter((i) => S.favs[i.id]) : (CAT[cat] || [])).filter((i) => i.level == null || i.level <= 70);
-  const pass = (i) => (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) && (i.job === "Thief" || i.job === "Any") && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
+  const pass = (i) => (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) && (S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
   const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
   const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || (unavailable(a) - unavailable(b)) || by(a, b) || a.name.localeCompare(b.name));
   return { shown: sorted.filter((i) => !S.hidden[i.id]), hidden: sorted.filter((i) => S.hidden[i.id]) };
@@ -117,7 +119,7 @@ const heroChips = (it) => STAT_CHIPS.map(([k, label, tone]) => {
   return `<span class="stat-chip${tone ? " stat-chip--" + tone : ""}" title="${rolls ? "Clean range " + lo + "–" + hi + " (a dropped copy rolls within 10%)" : ""}"><small>${label}</small>${esc(v)}${rolls && hi > lo ? `<em> ${lo}–${hi}</em>` : ""}</span>`;
 }).join("");
 
-const CAT_GLYPH = { Claw: "🗡️", Gloves: "🧤", Earring: "💎", Cape: "🧣", Hat: "🎩", Top: "👕", Bottom: "👖", Overall: "🥋", Shoes: "👟" };
+const CAT_GLYPH = { Dagger: "🔪", Bow: "🏹", Crossbow: "🏹", Spear: "🔱", Polearm: "🔱", "One-Handed Sword": "⚔️", "One-Handed Axe": "🪓", "One-Handed Blunt Weapon": "🔨", "Two-Handed Sword": "⚔️", "Two-Handed Axe": "🪓", "Two-Handed Blunt Weapon": "🔨", Wand: "🪄", Staff: "🪄", Shield: "🛡️", Claw: "🗡️", Gloves: "🧤", Earring: "💎", Cape: "🧣", Hat: "🎩", Top: "👕", Bottom: "👖", Overall: "🥋", Shoes: "👟" };
 const TIER_GLYPH = { lesser: "🟢", intermediate: "🟡", greater: "🟠", chaos: "🔥" };
 const catTabs = () => `<div class="cat-tabs" role="tablist" aria-label="Item category"><button type="button" role="tab" class="cat-tab cat-tab--fav${S.cat === "Fav" ? " is-on" : ""}" data-cat="Fav" aria-selected="${S.cat === "Fav"}" title="Your favourites from every category">★ Favourites</button><button type="button" role="tab" class="cat-tab cat-tab--hot${S.cat === "Hot" ? " is-on" : ""}" data-cat="Hot" aria-selected="${S.cat === "Hot"}" title="The best ways to make mesos by scrolling, from all scanned data">🔥 Hot</button>${CATS.map((c) => `<button type="button" role="tab" class="cat-tab${c === S.cat ? " is-on" : ""}" data-cat="${c}" aria-selected="${c === S.cat}">${c}</button>`).join("")}</div>`;
 
@@ -219,6 +221,7 @@ async function renderPicker() {
     <div class="pick-tools">
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
       ${genderSelect("p-gender")}
+      <label class="field"><span class="field__label">Class</span><select id="p-job">${[["all", "All classes"], ["Warrior", "Warrior"], ["Mage", "Magician"], ["Bowman", "Bowman"], ["Thief", "Thief"], ["Pirate", "Pirate"]].map(([k, l]) => `<option value="${k}"${S.job === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
       <label class="field"><span class="field__label">to</span><input id="p-lv2" type="number" min="0" max="200" value="${S.lvMax || ""}" placeholder="any"></label>
       <label class="field"><span class="field__label">Sort (★ favourites always first)</span><select id="p-sort">${[["level", "Level"], ["name", "Name"], ["class", "Class"], ["scanned", "Scanned first"]].map(([v, l]) => `<option value="${v}"${S.sort === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -582,6 +585,7 @@ async function main() {
   await refresh();
   const hash = (location.hash || "").slice(1);
   if (["lab", "data"].includes(hash)) switchView(hash);
+  addMathTab({ render: async () => { if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } } return labMath(CAL); } });
   setTimeout(() => loading.done(), 80);
 }
 main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });
