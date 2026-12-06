@@ -11,8 +11,8 @@ const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
 import { optionTable, cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "/formulas/scroll/engine.mjs";
 import { hotWays, HOT_MODES } from "/formulas/scroll/hot.mjs";
-import { addMathTab } from "/shared/js/math-logic.mjs";
-import { labMath } from "./math-panel.mjs";
+import { addMathPanel } from "/shared/js/math-logic.mjs";
+import { labMath } from "/formulas/math/lab.mjs";
 import { allocate } from "/formulas/scroll/risk.mjs";
 import * as MODEL from "/formulas/market-model.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
@@ -585,7 +585,7 @@ function switchView(v) {
 
 async function main() {
   window.__appLoading = true;
-  await initShell({ appId: "scroll-lab", liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
+  await initShell({ appId: "scroll-lab", arrange: ["#lab"], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
@@ -601,7 +601,7 @@ async function main() {
   await refresh();
   const hash = (location.hash || "").slice(1);
   if (["lab", "data"].includes(hash)) switchView(hash);
-  addMathTab({ render: async () => { if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } } return labMath(CAL); } });
+  addMathPanel({ render: async () => { if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } } return labMath(CAL); } });
   setTimeout(() => loading.done(), 80);
 }
 main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });
