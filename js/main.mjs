@@ -204,7 +204,7 @@ async function loadHot(onProgress) {
   HOTSETS = sets;
   return computeWays();
 }
-const whereOf = (l) => [l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, l.map_name].filter(Boolean).join(" · ");
+const whereOf = (l) => [l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, /^free market\s*<\d+>$/i.test(String(l.map_name || "").trim()) ? null : l.map_name].filter(Boolean).join(" · ");
 const TIER_TEXT = { sure: ["Sure", "good", "Wins in (almost) every outcome"], steady: ["Steady", "info", "Pays on average and wins most of the time"], gamble: ["Gamble", "warn", "Pays on average but loses often: a few big wins pay for many losses"], skip: ["Skip", "bad", "Does not pay on average"] };
 const TIER_BLURB = { sure: "Wins in almost every outcome: close to a sure profit.", steady: "Pays on average and wins most of the time.", gamble: "Pays on average but loses often: a few big wins pay for many losses.", skip: "Does not pay on average." };
 const tierBox = (r) => { const t = TIER_TEXT[r.tier] || TIER_TEXT.skip, x = r.stats; return `<div class="tier-box tier-box--${r.tier || "skip"}"><b>${t[0]}</b><span>${TIER_BLURB[r.tier] || TIER_BLURB.skip}</span><em>${x ? "makes a profit " + pct(x.pProfit, 0) + " of the time" : ""}</em></div>`; };
@@ -373,7 +373,7 @@ function phasesHtml(policy, finalNote) {
 }
 
 // who, where and when for a listing: seller, shop name, channel, room, map, how long ago
-const whereHtml = (l) => [l.listed_at ? "🕒 " + esc(ago(l.listed_at)) : null, l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, l.map_name ? esc(l.map_name) : null, l.shop ? "👤 " + esc(l.shop) : null, l.shop_title ? "🏪 “" + esc(l.shop_title) + "”" : null].filter(Boolean).map((x) => " · " + x).join("");
+const whereHtml = (l) => [l.listed_at ? "🕒 " + esc(ago(l.listed_at)) : null, l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, l.map_name && !/^free market\s*<\d+>$/i.test(String(l.map_name).trim()) ? esc(l.map_name) : null, l.shop ? "👤 " + esc(l.shop) : null, l.shop_title ? "🏪 “" + esc(l.shop_title) + "”" : null].filter(Boolean).map((x) => " · " + x).join("");
 // ---------- compare every variant of this slot ----------
 // A scroll route is about the slot, never one item: steel, adamantium, blood, dark... claws of the same level are all candidates, so the cheapest way
 // to reach a target total is looked for across every scanned item of this kind and level, with its own listings, prices and slots.
@@ -522,7 +522,7 @@ function renderLab() {
       <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${esc(STAT_LABEL[S.stat] || S.stat)}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${esc(conditionOf({ slots: r.s, stats: { [S.stat]: r.g } }, clean, { stat: S.stat, maxSlots: S.maxSlots }).kind)}</span>${r.vsMedian != null ? `<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
       <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${esc(r.firstTier || "lesser")}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + esc(r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted" title="The market takes 3% of every sale">→ sells for ~${meso(r.gross / 0.97)}, you receive ~${meso(r.gross)} after the 3% tax</span></div>
       <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>= you get ~${meso(r.gross)}</span></div>
-      <footer class="mcard__who"><span title="Seller's shop name">${r.shop ? "🏪 " + esc(r.shop) : '<span class="muted">seller unknown (scan again)</span>'}</span>${r.shop_title ? `<span class="muted mcard__title">“${esc(r.shop_title)}”</span>` : ""}<span class="muted">${r.channel != null ? "Ch " + r.channel : ""}${r.room != null ? " · Room " + r.room : ""}${r.map_name ? " · " + esc(r.map_name) : ""}${r.listed_at ? " · " + esc(ago(r.listed_at)) : ""}</span>
+      <footer class="mcard__who"><span title="Seller's shop name">${r.shop ? "🏪 " + esc(r.shop) : '<span class="muted">seller unknown (scan again)</span>'}</span>${r.shop_title ? `<span class="muted mcard__title">“${esc(r.shop_title)}”</span>` : ""}<span class="muted">${r.channel != null ? "Ch " + r.channel : ""}${r.room != null ? " · Room " + r.room : ""}${r.map_name && !/^free market\s*<\d+>$/i.test(String(r.map_name).trim()) ? " · " + esc(r.map_name) : ""}${r.listed_at ? " · " + esc(ago(r.listed_at)) : ""}</span>
         <span class="mcard__acts"><button type="button" class="btn btn--sm" data-plan="${i}">Steps</button><button type="button" class="btn btn--sm btn--ghost" data-gone="${i}" title="Gone, sold or fake: remove it from the data for good">Unavailable</button></span></footer>
     </article>`;
   host.insertAdjacentHTML("beforeend", '<div id="history-box"></div>');
