@@ -132,3 +132,9 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 .tier-box--steady { border-color: #3b82c4; background: color-mix(in srgb, #3b82c4 16%, transparent); }
 .tier-box--gamble { border-color: #d19a1f; background: color-mix(in srgb, #d19a1f 18%, transparent); }
 .tier-box--skip { border-color: #8886; }
+/* category eye: hide a category, show it again from the Hidden row */
+.cat-wrap { display: inline-flex; align-items: stretch; }
+.cat-eye { border: 1px solid var(--line, #8884); background: transparent; border-radius: 6px; cursor: pointer; padding: 0 .35rem; margin-left: .15rem; font-size: .8rem; color: inherit; opacity: .75; }
+.cat-eye:hover { opacity: 1; }
+.cat-hidden { display: flex; flex-wrap: wrap; gap: .3rem; align-items: center; margin: .3rem 0; }
+.cat-eye--off { padding: .15rem .5rem; }

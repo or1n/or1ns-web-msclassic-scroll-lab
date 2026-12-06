@@ -100,7 +100,9 @@ function scrollIdsFor(cat) {
 // ---------- picker: categories, favourites, hide, sort, scan ----------
 function visibleItems(cat) {
   const list = (cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []).filter((i) => S.favs[i.id]) : (CAT[cat] || [])).filter((i) => i.level == null || i.level <= 70);
-  const pass = (i) => (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) && (S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
+  const actChars = (S.chars || []).filter((c) => c.on);
+  const charOk = (i) => !S.charOnly || !actChars.length || actChars.some((c) => canWear(i, c));   // only gear one of your ticked characters can wear
+  const pass = (i) => charOk(i) && (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) &&(S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
   const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
   const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || (unavailable(a) - unavailable(b)) || by(a, b) || a.name.localeCompare(b.name));
   return { shown: sorted.filter((i) => !S.hidden[i.id]), hidden: sorted.filter((i) => S.hidden[i.id]) };
@@ -121,7 +123,8 @@ const heroChips = (it) => STAT_CHIPS.map(([k, label, tone]) => {
 
 const CAT_GLYPH = { Dagger: "🔪", Bow: "🏹", Crossbow: "🏹", Spear: "🔱", Polearm: "🔱", "One-Handed Sword": "⚔️", "One-Handed Axe": "🪓", "One-Handed Blunt Weapon": "🔨", "Two-Handed Sword": "⚔️", "Two-Handed Axe": "🪓", "Two-Handed Blunt Weapon": "🔨", Wand: "🪄", Staff: "🪄", Shield: "🛡️", Claw: "🗡️", Gloves: "🧤", Earring: "💎", Cape: "🧣", Hat: "🎩", Top: "👕", Bottom: "👖", Overall: "🥋", Shoes: "👟" };
 const TIER_GLYPH = { lesser: "🟢", intermediate: "🟡", greater: "🟠", chaos: "🔥" };
-const catTabs = () => `<div class="cat-tabs" role="tablist" aria-label="Item category"><button type="button" role="tab" class="cat-tab cat-tab--fav${S.cat === "Fav" ? " is-on" : ""}" data-cat="Fav" aria-selected="${S.cat === "Fav"}" title="Your favourites from every category">★ Favourites</button><button type="button" role="tab" class="cat-tab cat-tab--hot${S.cat === "Hot" ? " is-on" : ""}" data-cat="Hot" aria-selected="${S.cat === "Hot"}" title="The best ways to make mesos by scrolling, from all scanned data">🔥 Hot</button>${CATS.map((c) => `<button type="button" role="tab" class="cat-tab${c === S.cat ? " is-on" : ""}" data-cat="${c}" aria-selected="${c === S.cat}">${c}</button>`).join("")}</div>`;
+const catTabs = () => { const hc = S.hiddenCats || {}; const shown = CATS.filter((c) => !hc[c]), gone = CATS.filter((c) => hc[c]);
+  return `<div class="cat-tabs" role="tablist" aria-label="Item category"><button type="button" role="tab" class="cat-tab cat-tab--fav${S.cat === "Fav" ? " is-on" : ""}" data-cat="Fav" aria-selected="${S.cat === "Fav"}" title="Your favourites from every category">★ Favourites</button><button type="button" role="tab" class="cat-tab cat-tab--hot${S.cat === "Hot" ? " is-on" : ""}" data-cat="Hot" aria-selected="${S.cat === "Hot"}" title="The best ways to make mesos by scrolling, from all scanned data">🔥 Hot</button>${shown.map((c) => `<span class="cat-wrap"><button type="button" role="tab" class="cat-tab${c === S.cat ? " is-on" : ""}" data-cat="${c}" aria-selected="${c === S.cat}">${c}</button><button type="button" class="cat-eye" data-cat-eye="${c}" title="Hide the ${c} category (you can show it again below)" aria-label="Hide ${c}">👁</button></span>`).join("")}</div>${gone.length ? `<div class="cat-hidden small muted">Hidden: ${gone.map((c) => `<button type="button" class="cat-eye cat-eye--off" data-cat-eye="${c}" title="Show the ${c} category again" aria-label="Show ${c}">🚫 ${c}</button>`).join(" ")}</div>` : ""}`; };
 
 // ---------- Hot: the best ways to make mesos by scrolling, from every scanned item ----------
 // Buying only from listings of the last hour (older ones are gone or sniped); prices come from every listing; a failed scroll
@@ -153,12 +156,14 @@ const charsHtml = () => {
 const again = async () => { if (HOTSETS.length) HOT = computeWays(); await renderHot(); };   // the characters changed: work the ways out again from the data already read
 document.addEventListener("click", (e) => {
   const tb = e.target.closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
+  const ce = e.target.closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
   if (e.target.closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true }]; save(); again(); return; }
   const d = e.target.closest("[data-char-del]"); if (d) { e.preventDefault(); S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); }
 });
 document.addEventListener("change", (e) => {
   const t = e.target.closest?.("[data-char-on]"); if (t) { const c = (S.chars || []).find((x) => x.id === t.dataset.charOn); if (c) { c.on = t.checked; save(); again(); } return; }
   if (e.target.id === "hot-sort") { S.hotSort = e.target.value; save(); again(); return; }
+  if (e.target.id === "p-charonly") { S.charOnly = e.target.checked; save(); renderPicker(); return; }
   if (e.target.id === "ch-all") { S.showAllWays = e.target.checked; save(); again(); }
 });   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
 const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
@@ -264,9 +269,11 @@ async function renderPicker() {
   const { shown, hidden } = visibleItems(S.cat);
   const cur = (S.cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []) : (CAT[S.cat] || [])).find((i) => i.id === S.itemId) || (DATA?.item ? { id: DATA.item.id, name: DATA.item.name, level: DATA.item.level, usual: DATA.item.usual, icon_url: DATA.item.icon_url, stats: {}, job: null } : null);
     $("#picker").innerHTML = `
+    ${charsHtml()}
     ${catTabs()}
     <div class="pick-tools">
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
+      <label class="small" style="display:inline-flex;gap:.4rem;align-items:center" title="Hides gear none of your ticked characters can wear"><input type="checkbox" id="p-charonly"${S.charOnly ? " checked" : ""}> Only what my ticked characters can wear</label>
       ${genderSelect("p-gender")}
       <label class="field"><span class="field__label">Class</span><select id="p-job">${[["all", "All classes"], ["Warrior", "Warrior"], ["Mage", "Magician"], ["Bowman", "Bowman"], ["Thief", "Thief"], ["Pirate", "Pirate"]].map(([k, l]) => `<option value="${k}"${S.job === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
