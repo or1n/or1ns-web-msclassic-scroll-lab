@@ -132,7 +132,7 @@ const catTabs = () => { const hc = S.hiddenCats || {}; const shown = CATS.filter
 let HOTINFO = { stale: 0, newest: null };
 let HOTSETS = [], CAL = null, HOTFUNNEL = null, HOTHIDDEN = 0;
 /** Can this character wear the item? Class (an item for "Any" class fits all) and level. */
-const JOBWORD = { warrior: "warrior", mage: "mage", magician: "mage", bowman: "bowman", archer: "bowman", thief: "thief", pirate: "pirate" };
+const JOBWORD = { warrior: "warrior", mage: "mage", magician: "mage", bowman: "bowman", archer: "bowman", thief: "thief" };   // Mage is the class (Magician is its first job); Pirate is not out yet
 function canWear(item, c) {
   if (!item || !c) return true;
   const ij = String(item.job ?? "").toLowerCase(), cj = JOBWORD[String(c.job).toLowerCase()] || String(c.job).toLowerCase();
@@ -147,7 +147,7 @@ const charsHtml = () => {
   return `<section class="tile-surface pad" id="chars-box"><h2 class="hero__name">Your characters</h2><p class="small muted">Add the characters you play. Ways that scroll gear none of the ticked characters can wear are hidden (a plain flip stays, it needs no wearing). With none ticked, everything shows.</p>
     <div class="filters">${cs.map((c) => `<label class="chip chip--char"><input type="checkbox" data-char-on="${c.id}"${c.on ? " checked" : ""}> <strong>${esc(c.name)}</strong> <span class="muted small">${esc(c.job)} Lv ${esc(c.level)}</span> <button type="button" class="btn btn--ghost btn--sm" data-char-del="${c.id}" aria-label="Remove ${esc(c.name)}">×</button></label>`).join("") || '<span class="muted small">No characters yet.</span>'}</div>
     <div class="filters"><label class="field"><span class="field__label">Name</span><input id="ch-name" maxlength="24" placeholder="Skid"></label>
-      <label class="field"><span class="field__label">Class</span><select id="ch-job">${["Warrior", "Mage", "Bowman", "Thief", "Pirate"].map((j) => `<option>${j}</option>`).join("")}</select></label>
+      <label class="field"><span class="field__label">Class</span><select id="ch-job">${["Warrior", "Mage", "Bowman", "Thief"].map((j) => `<option>${j}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level</span><input id="ch-lv" type="number" min="1" max="200" value="50" style="width:5rem"></label>
       <button type="button" class="btn btn--sm btn--primary" id="ch-add">Add character</button>
       <label class="small" style="display:inline-flex;gap:.4rem;align-items:center"><input type="checkbox" id="ch-all"${S.showAllWays ? " checked" : ""}> Show ways I cannot wear too</label></div>
@@ -275,7 +275,7 @@ async function renderPicker() {
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
       <label class="small" style="display:inline-flex;gap:.4rem;align-items:center" title="Hides gear none of your ticked characters can wear"><input type="checkbox" id="p-charonly"${S.charOnly ? " checked" : ""}> Only what my ticked characters can wear</label>
       ${genderSelect("p-gender")}
-      <label class="field"><span class="field__label">Class</span><select id="p-job">${[["all", "All classes"], ["Warrior", "Warrior"], ["Mage", "Magician"], ["Bowman", "Bowman"], ["Thief", "Thief"], ["Pirate", "Pirate"]].map(([k, l]) => `<option value="${k}"${S.job === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="field"><span class="field__label">Class</span><select id="p-job">${[["all", "All classes"], ["Warrior", "Warrior"], ["Mage", "Mage"], ["Bowman", "Bowman"], ["Thief", "Thief"]].map(([k, l]) => `<option value="${k}"${S.job === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
       <label class="field"><span class="field__label">to</span><input id="p-lv2" type="number" min="0" max="200" value="${S.lvMax || ""}" placeholder="any"></label>
       <label class="field"><span class="field__label">Sort (★ favourites always first)</span><select id="p-sort">${[["level", "Level"], ["name", "Name"], ["class", "Class"], ["scanned", "Scanned first"]].map(([v, l]) => `<option value="${v}"${S.sort === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
