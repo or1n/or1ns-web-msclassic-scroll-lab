@@ -5,7 +5,7 @@ export function labMath(cal) {
   const p = cal?.priors?._all, ps = cal?.priors?.Scrolls;
   const pct = (v) => (v == null ? "n/a" : (v * 100).toFixed(0) + "%");
   return mathLogicHtml({
-    intro: "Classic World scrolls only: Lesser 100% (+1), Intermediate 60% (+2), Greater 10% (+4), Chaos 10% (+5, destroys the item on half of its failures). A failed scroll always uses one slot. Everything is priced from real listings and sales; the code is lib/engine.mjs, lib/hot.mjs, lib/risk.mjs and hub/formulas/market-model.mjs.",
+    intro: "Classic World scrolls only: Lesser 100% (+1), Intermediate 60% (+2), Greater 10% (+4), Chaos 10% (+5, destroys the item on half of its failures). A failed scroll always uses one slot. Everything is priced from real listings and sales; the code lives in the hub: hub/formulas/scroll/engine.mjs, hot.mjs, risk.mjs and hub/formulas/market-model.mjs; the lab only draws it.",
     sections: [
       { title: "Value of an item state", open: true, items: [
         { name: "Dynamic programme over (slots s, gain g)", formula: "V(s, g) = max( sell, max over scrolls k of  -price(k) + p(k) * V(s-1, g+gain(k)) + (1-p(k)) * (1-d(k)) * V(s-1, g) )\nsell = market price of the state (s, g) after fee and sale share      d(k) = destroy chance on failure (Chaos 0.5)\nV = sell price when no slots are left", note: "Exact: every state is solved once, so the plan is the best average, not a heuristic." },

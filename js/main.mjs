@@ -2,25 +2,25 @@
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
 import { initShell, loading } from "/shared/js/shell.mjs";
-import { settings as engineSettings } from "../lib/engine.mjs";
+import { settings as engineSettings } from "/formulas/scroll/engine.mjs";
 import { npcPricesFor, getCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
 import { EYE_OPEN, eyeButton } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
-import { cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "../lib/engine.mjs";
-import { hotWays, HOT_MODES } from "../lib/hot.mjs";
+import { optionTable, cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "/formulas/scroll/engine.mjs";
+import { hotWays, HOT_MODES } from "/formulas/scroll/hot.mjs";
 import { addMathTab } from "/shared/js/math-logic.mjs";
 import { labMath } from "./math-panel.mjs";
-import { allocate } from "../lib/risk.mjs";
+import { allocate } from "/formulas/scroll/risk.mjs";
 import * as MODEL from "/formulas/market-model.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { getGender, setGender, genderOf, genderOk, genderSelect } from "/shared/js/gender.mjs";
 import { stepsHtml, merchSummary, routeSummary, planHtml } from "./steps.mjs";
-import { freshOnly, preferFresh, isFresh } from "../lib/fresh.mjs";
-import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY } from "../lib/scrolls.mjs";
+import { freshOnly, preferFresh, isFresh } from "/shared/js/fresh-listings.mjs";
+import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY } from "/shared/js/scrolls-catalog.mjs";
 const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -501,6 +501,22 @@ function renderLab() {
   };
   $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(e.target.value) || 60)); S.ageUnit = "min"; save(); renderLab(); });
 
+  // every choice at one state, side by side: nothing is ruled out in advance
+  host.insertAdjacentHTML("beforeend", tile("Every option at one state", `<p class="small muted">Pick slots left and the gain so far: the value of selling as it is and of each scroll once (then playing on the best way), from the market and scroll prices above. The best row is what the plan does.</p>
+    <div class="filters"><label class="field"><span class="field__label">Slots left</span><input id="opt-s" type="number" min="0" max="12" value="${S.optS ?? S.maxSlots}"></label><label class="field"><span class="field__label">Gain so far</span><input id="opt-g" type="number" min="0" max="200" value="${S.optG ?? 0}"></label></div><div id="opt-out"></div>`));
+  const drawOpt = () => {
+    const s0 = Number($("#opt-s").value) || 0, g0 = Number($("#opt-g").value) || 0; S.optS = s0; S.optG = g0;
+    const rows = optionTable({ s: s0, g: g0, scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0 }), unit, destroy: S.destroy / 100 });
+    $("#opt-out").innerHTML = table({ columns: [
+      { key: "action", label: "Option", cell: (r) => (r.action === "sell" ? "Sell as it is" : esc(r.scroll.label || r.scroll.tier) + (r.best ? " " + chip("best", "good") : "")), value: (r) => r.value * 0 + (r.action === "sell" ? "0" : r.scroll.tier) },
+      { key: "price", label: "Scroll price", num: true, cell: (r) => (r.action === "sell" ? "" : meso(r.spend)), value: (r) => r.spend },
+      { key: "pPass", label: "Passes", num: true, cell: (r) => (r.pPass == null ? "" : pct(r.pPass, 0)), value: (r) => r.pPass },
+      { key: "pBoom", label: "Item destroyed", num: true, cell: (r) => (r.pBoom ? pct(r.pBoom, 0) : "0%"), value: (r) => r.pBoom },
+      { key: "value", label: "Expected value", num: true, cell: (r) => meso(r.value), value: (r) => r.value },
+      { key: "vs", label: "Against the best", num: true, cell: (r) => (r.best ? "" : meso(r.vsBest)), value: (r) => r.vsBest },
+    ], rows, sort: { key: "value", dir: -1 }, empty: "No price for this state yet." });
+  };
+  $("#opt-s").addEventListener("change", drawOpt); $("#opt-g").addEventListener("change", drawOpt); drawOpt();
   // background data, collapsed
   host.insertAdjacentHTML("beforeend", `<details class="more tile-surface pad" open><summary>Market states and filters</summary>${assumptionsHtml()}</details><details class="more tile-surface pad" open><summary>Market states (price of every slots × stat)</summary><div id="cells"></div></details><details class="more tile-surface pad" open><summary>Scrolls & rules for ${esc(STAT_LABEL[S.stat] || S.stat)}</summary><div id="sc-table"></div></details>`);
   bindAssumptions();

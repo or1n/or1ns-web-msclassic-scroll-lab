@@ -5,8 +5,8 @@
 // start again), the margin against what that state sells for, plain flips (cheapest ask against the typical ask), and the ways
 // Scroll Lab's Hot list finds in its three views. Then the scroll prices on every price list and what a point of W.ATK costs.
 import { writeFileSync } from "node:fs";
-import { buildMarket, strictMarket, cleanListings, withStat, withinMinutes, buildCost, routeTable, startsFromListings, quantile } from "../lib/engine.mjs";
-import { hotWays } from "../lib/hot.mjs";
+import { buildMarket, strictMarket, cleanListings, withStat, withinMinutes, buildCost, routeTable, startsFromListings, quantile } from "../../hub/formulas/scroll/engine.mjs";
+import { hotWays } from "../../hub/formulas/scroll/hot.mjs";
 import * as MODEL from "../../hub/formulas/market-model.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
