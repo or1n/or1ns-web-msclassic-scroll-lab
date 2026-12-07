@@ -1,5 +1,7 @@
 # MSClassic Scroll Lab
 
+> **How this is made:** I am a software developer (or1n). I build and learn in the open, and I use Claude (Anthropic) as a coding assistant: for drafting, reviewing and explaining code. I write, test and decide on every change myself. This is stated openly, not hidden.
+
 > Buy, scroll and resell maths for gear: which listing to buy, which scrolls to use, and what it sells for, with the real market and NPC shop prices.
 
 Part of [or1n's web hub](https://github.com/or1n/or1ns-web-hub) · repo `or1ns-web-hub-msclassic-scroll-lab` · app
