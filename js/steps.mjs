@@ -33,11 +33,12 @@ export function stepsHtml(table, { state }) {
 }
 
 /** The money, as numbers and as every way it can end (merching: buy, scroll, sell). */
-export function merchSummary(t, { price, stat }) {
+export function merchSummary(t, { price, stat, salesSeen = null }) {
   const sells = t.rows.filter((r) => r.kind === "sell" || r.kind === "stuck").sort((a, b) => b.p - a.p);
   const ends = sells.slice(0, 6).map((r) => ({ p: r.p, tone: "sell", title: esc(stat(r.s, r.g)), note: r.conf === "npc" ? "NPC shop price" : r.conf === "interpolated" ? "estimated between listed states" : `${r.listed ?? "?"} listed`, value: "sells ~" + meso(r.sellFor ?? 0) }));
   if (t.destroyed > 0.0005) ends.push({ p: t.destroyed, tone: "bad", title: "Item destroyed", note: "you get nothing back", value: "0" });
-  return kpiBlock([{ value: meso(price), label: "you pay for the item" }, { value: "~" + meso(t.spend), label: "scrolls, on average" }, { value: "~" + meso(price + t.spend), label: "invested in total" }, { value: "~" + meso(t.gross), label: "sells for on average, after the 3% tax" }, { value: (t.value >= 0 ? "+" : "") + meso(t.value), label: "profit per item, on average", tone: t.value >= 0 ? "good" : "bad" }])
+  return kpiBlock([{ value: meso(price), label: "you pay for the item" }, { value: "~" + meso(t.spend), label: "scrolls, on average" }, { value: "~" + meso(price + t.spend), label: "invested in total" }, { value: "~" + meso(t.gross), label: salesSeen === false ? "what others ask for it, after the 3% tax (no sales seen yet)" : "sells for on average, after the 3% tax" }, { value: (t.value >= 0 ? "+" : "") + meso(t.value), label: "profit per item, on average", tone: t.value >= 0 ? "good" : "bad" }])
+    + (salesSeen === false ? `<p class="small neg">No sales of this item are recorded yet: the sell price is what other sellers ask, not what buyers paid. Asks often sell lower or not at all. Run the price-history scan to check.</p>` : "")
     + `<p class="small muted">An average over many items, never what one try gives. Every way it can end (a failed scroll is only resold at a price someone really lists, or the NPC price):</p>` + outcomeList(ends);
 }
 

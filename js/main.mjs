@@ -264,7 +264,7 @@ const stateName = (stat) => (s, g) => `${s} slot${s === 1 ? "" : "s"} left, ${fm
 function hotDetail(r) {
   const l = r.listing || {};
   return `<section class="tile-surface pad hot-detail"><header class="hot-detail__top"><span class="hot-head">${iconOf(r.item, "pick-icon--big")}<h3 class="hero__name">${esc(r.item.name)}: ${esc(STAT_LABEL[r.stat] || r.stat)}</h3></span><span class="cluster"><button type="button" class="btn btn--sm" data-hot-lab="${HOT.indexOf(r)}" title="Open this item in the lab with this stat">Open in the lab</button><button type="button" class="btn btn--sm btn--ghost" data-hot-close>Close</button></span></header>
-    ${planHtml({ buy: `<p>The listing at <b>${meso(r.price)}</b>: ${esc(stateName(r.stat)(r.s, r.g))}.<br><span class="muted">🕒 listed ${esc(ago(l.listed_at))} · 📍 ${esc(whereOf(l) || "place unknown")} · 👤 ${esc(l.shop || "seller unknown")}${l.shop_title ? ` · 🏪 “${esc(l.shop_title)}”` : ""}</span></p>`, summary: merchSummary(r.table, { price: r.price, stat: stateName(r.stat) }), tree: stepsHtml(r.table, { state: stateName(r.stat) }) })}</section>`;
+    ${planHtml({ buy: `<p>The listing at <b>${meso(r.price)}</b>: ${esc(stateName(r.stat)(r.s, r.g))}.<br><span class="muted">🕒 listed ${esc(ago(l.listed_at))} · 📍 ${esc(whereOf(l) || "place unknown")} · 👤 ${esc(l.shop || "seller unknown")}${l.shop_title ? ` · 🏪 “${esc(l.shop_title)}”` : ""}</span></p>`, summary: merchSummary(r.table, { price: r.price, stat: stateName(r.stat), salesSeen: r.salesSeen }), tree: stepsHtml(r.table, { state: stateName(r.stat) }) })}</section>`;
 }
 async function renderHot() {
   HOTOPEN = -1;
