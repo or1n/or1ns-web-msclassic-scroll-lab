@@ -431,7 +431,7 @@ async function renderCompare(token, target) {
         const w = withStat(d.listings || [], S.stat, base);
         const kept = cleanListings(w.rows, { stat: S.stat, low: S.low / 100, high: S.high / 100 }).kept;
         const mk = buildMarket(kept, { stat: S.stat, maxSlots: slots, sellQuantile: S.sellQ / 100, fee: S.fee / 100, sellFactor: sellFactorFor(it.id, it.site_sub || it.category) });
-        const strict = strictMarket(mk, { npc });
+        const strict = strictMarket(mk, { npc, scrolls: sc });
         const buyable = preferFresh(kept, { key: (l) => (l.slots ?? l.stats?.slots) + "|" + l.stats?.[S.stat] });
         const below = startsFromListings(buyable, { stat: S.stat }).filter((x) => x.g < target);
         const solid = below.filter((x) => x.n >= 3);
@@ -491,7 +491,7 @@ function renderLab() {
   const buyable = preferFresh(listings(), { key: (l) => (l.slots ?? l.stats?.slots) + "|" + l.stats?.[S.stat] });
   const allStarts = startsFromListings(buyable, { stat: S.stat });
   const startsFor = (t) => { const below = allStarts.filter((x) => x.g < t); const solid = below.filter((x) => x.n >= 3); return solid.length ? solid : below; };   // thin cells only when nothing better exists
-  const one = (t) => ({ target: t, built: buildCost({ starts: startsFor(t), scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0 }), target: t, unit, destroy: S.destroy / 100 }), finished: cheapestAtLeast(freshOnly(listings()), { stat: S.stat, target: t }) || cheapestAtLeast(listings(), { stat: S.stat, target: t }) });
+  const one = (t) => ({ target: t, built: buildCost({ starts: startsFor(t), scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc }), target: t, unit, destroy: S.destroy / 100 }), finished: cheapestAtLeast(freshOnly(listings()), { stat: S.stat, target: t }) || cheapestAtLeast(listings(), { stat: S.stat, target: t }) });
   const cur = one(target);
   const slotStats = statsFor(slotOf());
   const verdict = !cur.built && !cur.finished ? "Not reachable from the listings seen." : !cur.finished ? "Scrolling is the only way: nobody lists one finished." : !cur.built ? "Buying finished is the only way." : cur.built.cost < cur.finished.price ? `Scrolling saves ${meso(cur.finished.price - cur.built.cost)}.` : `Buying finished saves ${meso(cur.built.cost - cur.finished.price)}.`;
@@ -539,7 +539,7 @@ function renderLab() {
 
   // merching: cards for the best listings, the full table underneath
   const clean = listings().filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
-  const strict = strictMarket(m, { npc: Number(BASE.npc_price) || 0 });   // a failed scroll is only resold where the market really lists that state
+  const strict = strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc });   // a failed scroll is only resold where the market really lists that state
   const ranked = merchRank({ listings: freshOnly(listings(), ageMinutes()), scrolls: sc, market: strict, stat: S.stat, unit, destroy: S.destroy / 100, capital: S.capital || Infinity }).slice(0, 300);
   const rows = ranked.map((r) => {
     const c = m.cells.find((x) => x.s === r.s && x.g === r.g);
@@ -589,7 +589,7 @@ function renderLab() {
     <div class="filters"><label class="field"><span class="field__label">Slots left</span><input id="opt-s" type="number" min="0" max="12" value="${S.optS ?? S.maxSlots}"></label><label class="field"><span class="field__label">Gain so far</span><input id="opt-g" type="number" min="0" max="200" value="${S.optG ?? 0}"></label></div><div id="opt-out"></div>`));
   const drawOpt = () => {
     const s0 = Number($("#opt-s").value) || 0, g0 = Number($("#opt-g").value) || 0; S.optS = s0; S.optG = g0;
-    const rows = optionTable({ s: s0, g: g0, scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0 }), unit, destroy: S.destroy / 100 });
+    const rows = optionTable({ s: s0, g: g0, scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc }), unit, destroy: S.destroy / 100 });
     $("#opt-out").innerHTML = table({ columns: [
       { key: "action", label: "Option", cell: (r) => (r.action === "sell" ? "Sell as it is" : esc(r.scroll.label || r.scroll.tier) + (r.best ? " " + chip("best", "good") : "")), value: (r) => r.value * 0 + (r.action === "sell" ? "0" : r.scroll.tier) },
       { key: "price", label: "Scroll price", num: true, cell: (r) => (r.action === "sell" ? "" : meso(r.spend)), value: (r) => r.spend },
