@@ -44,7 +44,7 @@ const SLOT_OF = { Dagger: "dagger", Bow: "bow", Crossbow: "crossbow", Spear: "sp
 const CAT = {};                       // category -> items from the hub
 let BASE = {};   // the open item's own stats (slots, base values) from the hub
 let SCROLLMKT = null;   // what each scroll costs now and whether anybody lists it (last 24 h listings)
-let NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, HOTBUSY = false, CLEAN = { kept: [], removed: [] };
+let USED = {}, NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, HOTBUSY = false, CLEAN = { kept: [], removed: [] };
 
 // ---------- data ----------
 const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
@@ -642,6 +642,7 @@ function renderScrollRules() {
       { key: "destroyOnFail", label: "Destroyed on fail", num: true, cell: (r) => pct(r.destroyOnFail, 0) },
       { key: "listedNow", label: "Listed now", num: true, cell: (r) => (r.listedNow == null ? "—" : r.listedNow ? r.listedNow : `<span class="neg">none</span>`) },
       { key: "cheapest", label: "Cheapest", num: true, cell: (r) => (r.cheapest != null ? meso(r.cheapest) : "—") },
+      { key: "used", label: "Seen used", num: true, value: (r) => USED[norm(r.name || r.label)] ?? -1, cell: (r) => { const u = USED[norm(r.name || r.label)]; return u ? `<span title="Times this scroll shows on sold equips (from their stats)">${u}</span>` : "—"; } },
       { key: "hubPrice", label: "Usual sold", num: true, cell: (r) => (r.hubPrice != null ? meso(r.hubPrice) : "—") },
     ], rows, sort: sorts.scrolls, empty: "No scrolls for this slot and stat." });
   };
@@ -672,6 +673,7 @@ async function main() {
   await initShell({ appId: "scroll-lab", arrange: ["#picker", "#lab"], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
+  try { const u = await (await fetch("http://127.0.0.1:8770/api/scroll-usage")).json(); USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); } catch { /* hub off */ }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
   loading.step("Reading scanned items", 0.5);
   try { const n = await hub("/api/npc-shops", { ttl: 600000 }); NPCSHOPS = n.shops || []; NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); } catch { /* no NPC shop data yet */ }
