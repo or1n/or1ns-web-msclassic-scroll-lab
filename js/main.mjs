@@ -1,6 +1,7 @@
 // Scroll Lab: pick an item, then on ONE page see the cheapest route to a target stat (with every scroll step drawn per
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
+import { keepPlace } from "/shared/js/keep-place.mjs";
 import "/shared/js/central-store.mjs?app=scroll-lab&prefix=scroll-lab.";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { loadForecast, forecastCell, FORECAST_TITLE } from "/shared/js/forecast.mjs";
@@ -51,7 +52,7 @@ let USED = {}, NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null
 
 // ---------- data ----------
 const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
-const cosmetic = (i) => i.stats?.slots?.value === 0 || (i.job == null && i.level == null && !Object.keys(i.stats || {}).length);   // no slots, or never in a wearable equip list (cash cosmetics)              // no upgrade slots = cosmetic (e.g. cash gloves): cannot be scrolled
+const cosmetic = (i) => /^cash/i.test(i.stats?.category_meowdb?.raw || "") || i.stats?.slots?.value === 0 || (i.job == null && i.level == null && !Object.keys(i.stats || {}).length);   // no slots, or never in a wearable equip list (cash cosmetics)              // no upgrade slots = cosmetic (e.g. cash gloves): cannot be scrolled
 const iconOf = (i, cls = "") => (i?.icon_url ? `<img class="pick-icon ${cls}" src="${esc(hubUrl(i.icon_url))}" alt="" loading="${cls.includes("hot-icon") || cls.includes("big") ? "eager" : "lazy"}">` : `<span class="pick-icon pick-icon--empty ${cls}" aria-hidden="true">?</span>`);
 
 async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS); } catch { SCROLLMKT = null; } } }
@@ -701,7 +702,8 @@ function renderScrollRules() {
 // ---------- data tab ----------
 function renderData() { /* where the data comes from is in the footer */ }
 
-async function refresh() {
+async function refresh() { return keepPlace(refreshNow); }
+async function refreshNow() {
   await loadItem();
   renderChars(); await renderPicker(); renderLab(); renderData(); mountBar();
   status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`);
