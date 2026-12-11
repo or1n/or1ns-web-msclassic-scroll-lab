@@ -12,6 +12,7 @@ const hubPostJson = (p, b) => hubPost(p, b);
 import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
 import { optionTable, cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "/formulas/scroll/engine.mjs";
 import { hotWays, HOT_MODES } from "/formulas/scroll/hot.mjs";
+import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { addMathPanel } from "/shared/js/math-logic.mjs";
 import { labMath } from "/formulas/math/lab.mjs";
 import { allocate } from "/formulas/scroll/risk.mjs";
@@ -601,6 +602,10 @@ function renderLab() {
     ], rows, sort: { key: "value", dir: -1 }, empty: "No price for this state yet." });
   };
   $("#opt-s").addEventListener("change", drawOpt); $("#opt-g").addEventListener("change", drawOpt); drawOpt();
+
+  // clean stat variants (below average, base, above average): buy which one, scroll it, resell; every first-slot choice priced
+  host.insertAdjacentHTML("beforeend", tile("Clean variants: buy, scroll, flip", `<div id="variants-out"></div>`));
+  mountVariantPanel($("#variants-out"), { itemId: S.itemId, target: Number(S.target) || null, scrolls: usable(SCROLLS || []), stats: [S.stat === "critDmg" ? "critDamage" : S.stat] });
   // background data, collapsed
   host.insertAdjacentHTML("beforeend", `<details class="more tile-surface pad" open><summary>Market states and filters</summary>${assumptionsHtml()}</details><details class="more tile-surface pad" open><summary>Market states (price of every slots × stat)</summary><div id="cells"></div></details><details class="more tile-surface pad" open><summary>Scrolls & rules for ${esc(STAT_LABEL[S.stat] || S.stat)}</summary><div id="sc-table"></div></details>`);
   bindAssumptions();
