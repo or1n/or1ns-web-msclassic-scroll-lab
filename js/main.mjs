@@ -484,6 +484,30 @@ async function renderHistory() {
   box.innerHTML = tile(`History: ${esc(DATA.item.name)}`, body, { sub: "Market numbers and the sales seen on cozy.markets (each sale once, with the seller, shop, channel and room)." });
 }
 
+// ---------- page order: what you set once first (market states, filters, citizenship), then the rules, the item and its routes ----------
+const LAB_ORDER = [[/^Scrolls & rules/, 1], [/^Item group/, 2], [/^Market: /, 3], [/^Market states \(/, 4], [/^Cheapest route/, 5], [/^Every .+ at level/, 6], [/^Clean variants/, 7], [/^Merching/, 8], [/^Every option/, 9], [/^History/, 10], [/^Removed listings/, 11]];
+function arrangeLab() {
+  const lab = $("#lab"); if (!lab) return;
+  let top = $("#lab-settings"); if (!top) { top = document.createElement("div"); top.id = "lab-settings"; $("#picker")?.before(top); }
+  for (const el of [...lab.children]) {
+    const t = (el.querySelector(".tile__head h2, .tile__head h3, .tile__title, summary, h2, h3")?.textContent || "").trim();
+    if (/^Market states and filters/.test(t)) { top.replaceChildren(el); continue; }
+  }
+  // put the blocks in this order in the page itself (the Arrange layout follows the page order unless you moved blocks yourself)
+  const rank = (el) => { const t = (el.querySelector(".tile__head h2, .tile__head h3, .tile__title, summary, h2, h3")?.textContent || "").trim(); const hit = LAB_ORDER.find(([re]) => re.test(t)); return hit ? hit[1] : 12; };
+  const kids = [...lab.children], sorted = [...kids].sort((a, b) => rank(a) - rank(b));
+  if (sorted.some((el, i) => el !== kids[i])) sorted.forEach((el) => lab.appendChild(el));
+  // blocks the Arrange layout does not track (filled in later) sit right after the block before them
+  let prev = "0"; for (const el of lab.children) { if (el.dataset.bentoId && el.style.order) prev = el.style.order; else if (el.style.order !== prev) el.style.order = prev; }
+  // the item group: every scanned item of the same type and level (all level 40 claws), to switch between them in one click
+  if (DATA?.item && !$("#item-group", lab)) {
+    const it = DATA.item, mates = (ITEMMETA || []).filter((i) => i.site_sub === it.site_sub && i.level === it.level).sort((a, b) => a.name.localeCompare(b.name));
+    if (mates.length > 1) lab.insertAdjacentHTML("afterbegin", `<section id="item-group" class="tile-surface pad"><div class="tile__head"><h3 class="tile__title">Item group: every ${esc(it.site_sub || "item")} at level ${esc(it.level ?? "?")}</h3></div><div class="cluster">${mates.map((m) => `<button type="button" class="btn btn--sm" data-group-item="${m.id}" aria-pressed="${m.id === it.id}">${esc(m.name)} <span class="muted small">${m.listing_count}</span></button>`).join("")}</div></section>`);
+  }
+}
+{ const lab = document.getElementById("lab"); if (lab) { let t = 0; new MutationObserver(() => { arrangeLab(); clearTimeout(t); t = setTimeout(arrangeLab, 600); }).observe(lab, { childList: true, subtree: true }); arrangeLab(); } }
+document.addEventListener("click", async (e) => { const b = e.target.closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save(); await refresh(); });
+
 function renderLab() {
   const host = $("#lab");
   const m = market(), unit = unitOf(), sc = active();
@@ -675,6 +699,8 @@ function switchView(v) {
 
 async function main() {
   window.__appLoading = true;
+  // the page order changed (settings first, then rules, item, routes): start once from the new order instead of an old saved one
+  try { if (localStorage.getItem("scroll-lab.order") !== "2") { localStorage.removeItem("bento.scroll-lab.lab"); localStorage.setItem("scroll-lab.order", "2"); } } catch { /* private mode */ }
   await initShell({ appId: "scroll-lab", arrange: ["#picker", "#lab"], liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
