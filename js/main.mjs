@@ -4,7 +4,7 @@
 import "/shared/js/central-store.mjs?app=scroll-lab&prefix=scroll-lab.";
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { settings as engineSettings } from "/formulas/scroll/engine.mjs";
-import { npcPricesFor, getCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
+import { npcPricesFor, getCitizen, setCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
 import { EYE_OPEN, eyeButton } from "/shared/js/bento.mjs";
@@ -144,25 +144,38 @@ function canWear(item, c) {
 }
 const tierBar = () => `<section class="tile-surface pad" id="tier-bar"><div class="filters"><span class="seg" role="group" aria-label="Kind of way">${[["all", "All"], ["sure", "Sure"], ["steady", "Steady"], ["gamble", "Gamble"]].map(([k, l]) => `<button type="button" class="seg__btn${(S.hotTier || "all") === k ? " is-active" : ""}" data-tier="${k}">${l}</button>`).join("")}</span>
   <label class="field"><span class="field__label">Sort by</span><select id="hot-sort">${[["profit", "Most profit"], ["roi", "Best return on what you put in"], ["wins", "Wins most often"], ["trust", "Profit to trust"], ["cost", "Least to put in"]].map(([k, l]) => `<option value="${k}"${(S.hotSort || "profit") === k ? " selected" : ""}>${l}</option>`).join("")}</select></label></div></section>`;
+// Your characters sit at the very top of the page. Citizenship and crafting levels belong to a character: the one marked
+// "prices" sets the NPC scroll prices (its citizenship is the one the shared box shows and edits).
+const mainChar = () => (S.chars || []).find((c) => c.main) || (S.chars || [])[0] || null;
 const charsHtml = () => {
-  const cs = S.chars || [];
-  return `<section class="tile-surface pad" id="chars-box"><h2 class="hero__name">Your characters</h2><p class="small muted">Add the characters you play. Ways that scroll gear none of the ticked characters can wear are hidden (a plain flip stays, it needs no wearing). With none ticked, everything shows.</p>
-    <div class="filters">${cs.map((c) => `<label class="chip chip--char"><input type="checkbox" data-char-on="${c.id}"${c.on ? " checked" : ""}> <strong>${esc(c.name)}</strong> <span class="muted small">${esc(c.job)} Lv ${esc(c.level)}</span> <button type="button" class="btn btn--ghost btn--sm" data-char-del="${c.id}" aria-label="Remove ${esc(c.name)}">×</button></label>`).join("") || '<span class="muted small">No characters yet.</span>'}</div>
+  const cs = S.chars || [], mc = mainChar();
+  return `<section class="tile-surface" id="chars-box" aria-labelledby="chars-h"><header class="tile__head"><h2 class="tile__title" id="chars-h">Your characters</h2><p class="tile__sub">Class, level, citizenship and crafting per character. Ways that scroll gear none of the ticked characters can wear are hidden (a plain flip stays); the character marked “prices” sets the NPC scroll prices.</p></header>
+    <div class="tile__body">
+    <div class="filters">${cs.map((c) => `<span class="chip chip--char"><label><input type="checkbox" data-char-on="${c.id}"${c.on ? " checked" : ""}> <strong>${esc(c.name)}</strong> <span class="muted small">${esc(c.job)} Lv ${esc(c.level)}${c.citizen ? " · " + esc(c.citizen.town || "") : ""}</span></label> <label class="small" title="Use this character's citizenship for NPC prices"><input type="radio" name="char-main" data-char-main="${c.id}"${mc && mc.id === c.id ? " checked" : ""}> prices</label> <button type="button" class="btn btn--ghost btn--sm" data-char-del="${c.id}" aria-label="Remove ${esc(c.name)}">×</button></span>`).join("") || '<span class="muted small">No characters yet.</span>'}</div>
     <div class="filters"><label class="field"><span class="field__label">Name</span><input id="ch-name" maxlength="24" placeholder="Skid"></label>
       <label class="field"><span class="field__label">Class</span><select id="ch-job">${["Warrior", "Mage", "Bowman", "Thief"].map((j) => `<option>${j}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level</span><input id="ch-lv" type="number" min="1" max="200" value="50" style="width:5rem"></label>
       <button type="button" class="btn btn--sm btn--primary" id="ch-add">Add character</button>
       <label class="small" style="display:inline-flex;gap:.4rem;align-items:center"><input type="checkbox" id="ch-all"${S.showAllWays ? " checked" : ""}> Show ways I cannot wear too</label></div>
-    ${HOTHIDDEN ? `<p class="small muted">${HOTHIDDEN} way${HOTHIDDEN === 1 ? "" : "s"} hidden: no ticked character can wear that gear.</p>` : ""}</section>`;
+    <details class="citizen-details" open><summary>Citizenship and crafting levels${mc ? ": " + esc(mc.name) : " (add a character to keep them per character)"}</summary><div id="citizen-host">${citizenBoxHtml()}</div></details>
+    ${HOTHIDDEN ? `<p class="small muted">${HOTHIDDEN} way${HOTHIDDEN === 1 ? "" : "s"} hidden: no ticked character can wear that gear.</p>` : ""}</div></section>`;
 };
-const again = async () => { if (HOTSETS.length) HOT = computeWays(); await renderHot(); };   // the characters changed: work the ways out again from the data already read
+function renderChars() {
+  let box = $("#chars-top");
+  if (!box) { box = document.createElement("div"); box.id = "chars-top"; ($("#lab-settings") || $("#picker"))?.before(box); }
+  box.innerHTML = charsHtml();
+  const ch = $("#citizen-host", box);
+  if (ch) bindCitizenBox(ch, () => { const mc = mainChar(); if (mc) { mc.citizen = getCitizen(); save(); } NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); refresh(); });
+}
+const again = async () => { renderChars(); if (S.cat !== "Hot") return; if (HOTSETS.length) HOT = computeWays(); await renderHot(); };   // the characters changed: work the ways out again from the data already read
 document.addEventListener("click", (e) => {
   const tb = e.target.closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
   const ce = e.target.closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
-  if (e.target.closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true }]; save(); again(); return; }
+  if (e.target.closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true, main: !(S.chars || []).length, citizen: getCitizen() }]; save(); again(); return; }
   const d = e.target.closest("[data-char-del]"); if (d) { e.preventDefault(); S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); }
 });
 document.addEventListener("change", (e) => {
+  const mm = e.target.closest?.("[data-char-main]"); if (mm) { for (const c of S.chars || []) c.main = c.id === mm.dataset.charMain; const mc = mainChar(); if (mc?.citizen) setCitizen(mc.citizen); else if (mc) mc.citizen = getCitizen(); save(); NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); renderChars(); refresh(); return; }
   const t = e.target.closest?.("[data-char-on]"); if (t) { const c = (S.chars || []).find((x) => x.id === t.dataset.charOn); if (c) { c.on = t.checked; save(); again(); } return; }
   if (e.target.id === "hot-sort") { S.hotSort = e.target.value; save(); again(); return; }
   if (e.target.id === "p-charonly") { S.charOnly = e.target.checked; save(); renderPicker(); return; }
@@ -271,7 +284,7 @@ function hotDetail(r) {
 async function renderHot() {
   HOTOPEN = -1;
   const host = $("#picker");
-  keepSize(host, () => { host.innerHTML = charsHtml() + catTabs() + tierBar() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`; });
+  keepSize(host, () => { host.innerHTML = catTabs() + tierBar() + `<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => `<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${esc(m.hint)}">${esc(m.label)}</button>`).join("")}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${esc((HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint)}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`; });
   if (HOT) await loadNormal(HOT.map((w) => w.item.name));
   if (!HOT && !HOTBUSY) { HOTBUSY = true; try { HOT = await loadHot((d, n) => { const m = $("#hot-msg"); if (m) m.textContent = `Reading ${d} of ${n} items…`; }); } finally { HOTBUSY = false; } }
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
@@ -287,7 +300,6 @@ async function renderPicker() {
   const { shown, hidden } = visibleItems(S.cat);
   const cur = (S.cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []) : (CAT[S.cat] || [])).find((i) => i.id === S.itemId) || (DATA?.item ? { id: DATA.item.id, name: DATA.item.name, level: DATA.item.level, usual: DATA.item.usual, icon_url: DATA.item.icon_url, stats: {}, job: null } : null);
     keepSize($("#picker"), () => { $("#picker").innerHTML = `
-    ${charsHtml()}
     ${catTabs()}
     <div class="pick-tools">
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
@@ -478,6 +490,7 @@ async function renderHistory() {
     + (sales.length ? table({ columns: [
       { key: "sold_at", label: "Sold", cell: (r) => esc(ago(r.sold_at)), value: (r) => Date.parse(r.sold_at) },
       { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) },
+      { key: "stats", label: "Stats", cell: (r) => { const st = r.stats?.st || r.stats || {}, sl = r.stats?.sl ?? r.stats?.slots; const L = { watk: "W.ATK", matk: "M.ATK", str: "STR", dex: "DEX", int: "INT", luk: "LUK", acc: "ACC", avoid: "AVOID", critRate: "Crit", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" }; const parts = Object.keys(L).filter((k) => Number(st[k])).map((k) => L[k] + " " + st[k]); if (sl != null) parts.unshift(sl + " slots"); return parts.length ? `<small>${esc(parts.join(" · "))}</small>` : '<span class="muted">—</span>'; }, value: (r) => Number((r.stats?.st || r.stats || {})[S.stat]) || 0 },
       { key: "shop", label: "Seller", cell: (r) => esc(r.shop || "—") }, { key: "shop_title", label: "Shop", cell: (r) => (r.shop_title ? "“" + esc(r.shop_title) + "”" : "—") },
       { key: "channel", label: "Where", cell: (r) => (r.channel != null ? "Ch " + r.channel : "—") + (r.room != null ? " · Room " + r.room : "") },
     ], rows: sales.slice(0, 40), sort: { key: "sold_at", dir: -1 } }) : "");
@@ -485,7 +498,7 @@ async function renderHistory() {
 }
 
 // ---------- page order: what you set once first (market states, filters, citizenship), then the rules, the item and its routes ----------
-const LAB_ORDER = [[/^Scrolls & rules/, 1], [/^Item group/, 2], [/^Market: /, 3], [/^Market states \(/, 4], [/^Cheapest route/, 5], [/^Every .+ at level/, 6], [/^Clean variants/, 7], [/^Merching/, 8], [/^Every option/, 9], [/^History/, 10], [/^Removed listings/, 11]];
+const LAB_ORDER = [[/^Item group/, 1], [/^Market: /, 2], [/^Scrolls & rules/, 3], [/^Market states \(/, 4], [/^Cheapest route/, 5], [/^Every .+ at level/, 6], [/^Clean variants/, 7], [/^Merching/, 8], [/^Every option/, 9], [/^History/, 10], [/^Removed listings/, 11]];
 function arrangeLab() {
   const lab = $("#lab"); if (!lab) return;
   let top = $("#lab-settings"); if (!top) { top = document.createElement("div"); top.id = "lab-settings"; $("#picker")?.before(top); }
@@ -506,7 +519,11 @@ function arrangeLab() {
   }
 }
 { const lab = document.getElementById("lab"); if (lab) { let t = 0; new MutationObserver(() => { arrangeLab(); clearTimeout(t); t = setTimeout(arrangeLab, 600); }).observe(lab, { childList: true, subtree: true }); arrangeLab(); } }
-document.addEventListener("click", async (e) => { const b = e.target.closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save(); await refresh(); });
+document.addEventListener("click", async (e) => { const b = e.target.closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save();
+  // only the item's own blocks change: the characters, filters and picker above stay as they are (no full redraw, no jump)
+  document.querySelectorAll("[data-group-item]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  const pin = document.documentElement.scrollTop; await loadItem(); renderLab(); mountBar(); document.documentElement.scrollTop = pin;
+  status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`); });
 
 function renderLab() {
   const host = $("#lab");
@@ -516,7 +533,7 @@ function renderLab() {
   // what you can BUY: the last hour's listings of each state; a state with none that recent falls back to older ones (marked as maybe gone)
   const buyable = preferFresh(listings(), { key: (l) => (l.slots ?? l.stats?.slots) + "|" + l.stats?.[S.stat] });
   const allStarts = startsFromListings(buyable, { stat: S.stat });
-  const startsFor = (t) => { const below = allStarts.filter((x) => x.g < t); const solid = below.filter((x) => x.n >= 3); return solid.length ? solid : below; };   // thin cells only when nothing better exists
+  const startsFor = (t) => allStarts.filter((x) => x.g < t);   // every state on sale below the target: a +30 with two listings can beat a +29 that needs more scrolls
   const one = (t) => ({ target: t, built: buildCost({ starts: startsFor(t), scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc }), target: t, unit, destroy: S.destroy / 100 }), finished: cheapestAtLeast(freshOnly(listings()), { stat: S.stat, target: t }) || cheapestAtLeast(listings(), { stat: S.stat, target: t }) });
   const cur = one(target);
   const slotStats = statsFor(slotOf());
@@ -631,7 +648,7 @@ function renderLab() {
   host.insertAdjacentHTML("beforeend", tile("Clean variants: buy, scroll, flip", `<div id="variants-out"></div>`));
   mountVariantPanel($("#variants-out"), { itemId: S.itemId, target: Number(S.target) || null, scrolls: usable(SCROLLS || []), stats: [S.stat === "critDmg" ? "critDamage" : S.stat] });
   // background data, collapsed
-  host.insertAdjacentHTML("beforeend", `<details class="more tile-surface pad" open><summary>Market states and filters</summary>${assumptionsHtml()}</details><details class="more tile-surface pad" open><summary>Market states (price of every slots × stat)</summary><div id="cells"></div></details><details class="more tile-surface pad" open><summary>Scrolls & rules for ${esc(STAT_LABEL[S.stat] || S.stat)}</summary><div id="sc-table"></div></details>`);
+  host.insertAdjacentHTML("beforeend", `<section class="tile-surface" id="lab-filters"><header class="tile__head"><h2 class="tile__title">Market states and filters</h2><p class="tile__sub">Resale, risk, capital and which listings count as real, for every item below</p></header><div class="tile__body">${assumptionsHtml()}</div></section><details class="more tile-surface pad" open><summary>Market states (price of every slots × stat)</summary><div id="cells"></div></details><details class="more tile-surface pad" open><summary>Scrolls & rules for ${esc(STAT_LABEL[S.stat] || S.stat)}</summary><div id="sc-table"></div></details>`);
   bindAssumptions();
   const gone = DATA?.removed || [];
   host.insertAdjacentHTML("beforeend", `<details class="more tile-surface pad" open><summary>Removed listings (${gone.length}): marked unavailable</summary>${gone.length ? `<div class="removed">${gone.map((g, i) => `<div class="removed__row"><span>${meso(g.price)} · ${esc(stateLabel(g.slots ?? g.stats?.slots, g.stats?.[S.stat]))} · ${esc(g.shop || "seller unknown")} · ${g.channel != null ? "Ch " + g.channel : ""}</span><button type="button" class="btn btn--sm" data-restore="${i}">Bring back</button></div>`).join("")}</div>` : '<p class="empty">Nothing removed.</p>'}</details>`);
@@ -644,8 +661,7 @@ function renderLab() {
 }
 
 function assumptionsHtml() {
-  return `<details class="citizen-details" open><summary>Your citizenship (which NPC prices you can use)</summary><div id="citizen-host">${citizenBoxHtml()}</div></details>
-    <p class="small muted">Known and fixed: ${S.maxSlots} upgrade slots when clean (from the item), 3% market tax on every sale, and each scroll's own destroy chance (Chaos: 50% on failure).</p>
+  return `<p class="small muted">Known and fixed: ${S.maxSlots} upgrade slots when clean (from the item), 3% market tax on every sale, and each scroll's own destroy chance (Chaos: 50% on failure).</p>
     <div class="form-row">
     <label class="field"><span class="field__label" title="Used only where the market has no sold or listed data for a state: resale = this percentile of the listings in that state">Resale percentile (%)</span><input id="f-q" type="number" min="0" max="100" value="${S.sellQ}"></label>
     <label class="field"><span class="field__label" title="Realistic: a sale pays what the hub's sales show against the asked price (about ${Math.round(sellFactorFor(DATA?.item?.id, DATA?.item?.site_sub || DATA?.item?.category) * 100)}% for this item). Asked prices: value resales at the asks, as the old lab did.">Resale value basis</span><select id="f-basis"><option value="realistic"${S.sellBasis !== "asks" ? " selected" : ""}>Realistic sales</option><option value="asks"${S.sellBasis === "asks" ? " selected" : ""}>Asked prices</option></select></label>
@@ -656,7 +672,6 @@ function assumptionsHtml() {
     <p class="small muted">${CLEAN.removed.length ? `${CLEAN.removed.length} listing(s) hidden as mistakes: ${CLEAN.removed.slice(0, 4).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${CLEAN.removed.length > 4 ? ", …" : ""}.` : "No listing was hidden as a mistake."}</p>`;
 }
 function bindAssumptions() {
-  const ch = $("#citizen-host"); if (ch) bindCitizenBox(ch, () => { NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); refresh(); });
   const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); renderLab(); });
   $("#f-basis").addEventListener("change", (e) => { S.sellBasis = e.target.value; save(); recompute(); renderLab(); });
   num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
@@ -684,7 +699,7 @@ function renderData() { /* where the data comes from is in the footer */ }
 
 async function refresh() {
   await loadItem();
-  await renderPicker(); renderLab(); renderData(); mountBar();
+  renderChars(); await renderPicker(); renderLab(); renderData(); mountBar();
   status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`);
 }
 function mountBar() {
