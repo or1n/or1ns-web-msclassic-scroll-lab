@@ -3,6 +3,8 @@
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
 import "/shared/js/central-store.mjs?app=scroll-lab&prefix=scroll-lab.";
 import { initShell, loading } from "/shared/js/shell.mjs";
+import { loadForecast, forecastCell, FORECAST_TITLE } from "/shared/js/forecast.mjs";
+let FC = null;   // the look-alike forecast for this item (hub /api/forecast)
 import { settings as engineSettings } from "/formulas/scroll/engine.mjs";
 import { npcPricesFor, getCitizen, setCitizen, citizenBoxHtml, bindCitizenBox } from "/formulas/npc.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
@@ -58,6 +60,7 @@ async function loadCategory(cat) { if (!CAT[cat]) { try { CAT[cat] = await hubEq
 async function loadItem() {
   status("Loading listings…");
   DATA = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 });
+  FC = (await loadForecast({ ids: [Number(S.itemId)] })).get(Number(S.itemId)) || null;
   if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* the lab then values at asks */ } }
   const slot = slotOf();
   const stats = statsFor(slot);
@@ -554,6 +557,7 @@ function renderLab() {
         <div class="rcard"><small>Scroll route</small><b>${cur.built ? (cur.built.cost < 0 ? "profit " + meso(-cur.built.cost) : meso(cur.built.cost)) : "—"}</b><span>expected net cost${cur.built?.limited ? " · sells only when slots are used up" : ""}</span></div>
         <div class="rcard"><small>Buy it finished</small><b>${cur.finished ? meso(cur.finished.price) : "—"}</b><span>${cur.finished ? esc(stateLabel(cur.finished.slots ?? cur.finished.stats.slots, cur.finished.stats[S.stat])) + whereHtml(cur.finished) + (isFresh(cur.finished) ? "" : " · ⚠ listed over an hour ago: may be gone") : "nobody lists one"}</span></div>
         <div class="rcard rcard--verdict ${good ? "is-good" : "is-bad"}"><small>Verdict</small><b>${esc(verdict)}</b>${best && cur.built && best.cost < cur.built.cost ? `<span>The cheapest listing right now gets you there for about ${meso(best.cost)}.</span>` : ""}</div>
+        <div class="rcard" title="${esc(FORECAST_TITLE)}"><small>This item in 30 days</small><b>${forecastCell(FC)}</b></div>
         <div class="rcard"><small>Start from</small><b>${cur.built ? meso(cur.built.start.price) : "—"}</b><span>${cur.built ? esc(stateLabel(cur.built.start.s, cur.built.start.g)) : ""}</span></div>
       </div>${why}
       ${cur.built ? (() => { const tb = routeTable(cur.built); const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; return planHtml({ summary: routeSummary(tb, { start: cur.built.start.price, cost: cur.built.cost, batch: S.batch || 5 }), tree: stepsHtml(tb, { state: nm }) }); })() : ""}
