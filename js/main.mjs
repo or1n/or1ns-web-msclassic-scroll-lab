@@ -580,10 +580,10 @@ function renderLab() {
     { key: "capital", label: "Mesos tied up per try", num: true, cell: (r) => (r.capital == null ? "—" : meso(r.capital)) },
     { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? `<span class="neg" title="Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat">${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }); };
   drawLadder(); bindSort($("#ladder"), sorts.ladder, drawLadder);
-  $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(e.target.value) || 5)); save(); renderLab(); });
-  $("#b-target").addEventListener("change", (e) => { S.target = Number(e.target.value); save(); renderLab(); });
-  $("#b-unread")?.addEventListener("change", (e) => { S.unread = e.target.value === "" ? null : Number(e.target.value); save(); recompute(); renderLab(); });
-  $("#b-stat").addEventListener("change", async (e) => { S.stat = e.target.value; S.target = null; S.unread = null; save(); await refresh(); });
+  $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(e.target.value) || 5)); save(); keepPlace(() => renderLab(), e.target); });
+  $("#b-target").addEventListener("change", (e) => { S.target = Number(e.target.value); save(); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
+  $("#b-unread")?.addEventListener("change", (e) => { S.unread = e.target.value === "" ? null : Number(e.target.value); save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  $("#b-stat").addEventListener("change", async (e) => { S.stat = e.target.value; S.target = null; S.unread = null; save(); await keepPlace(refreshNow, e.target); });
 
   // merching: cards for the best listings, the full table underneath
   const clean = listings().filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
@@ -630,7 +630,7 @@ function renderLab() {
     if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) { const tb = policyTable({ s: r.s, g: r.g, scrolls: sc, market: strict, unit, destroy: S.destroy / 100, price: r.price }); const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; $("#merch-plan").innerHTML = tile(`Plan for the ${meso(r.price)} listing`, planHtml({ summary: merchSummary(tb, { price: r.price, stat: nm }), tree: stepsHtml(tb, { state: nm }) }), { sub: `${esc(nm(r.s, r.g))}.` }); } }
     if (gone) { const r = rows[Number(gone.dataset.gone)]; if (r?.sig) { await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: r.sig, price: r.price, reason: "unavailable", detail: { shop: r.shop, channel: r.channel, room: r.room, state: stateLabel(r.s, r.g) } }); await refresh(); } }
   };
-  $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(e.target.value) || 60)); S.ageUnit = "min"; save(); renderLab(); });
+  $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(e.target.value) || 60)); S.ageUnit = "min"; save(); keepPlace(() => renderLab(), e.target); });
 
   // every choice at one state, side by side: nothing is ruled out in advance
   host.insertAdjacentHTML("beforeend", tile("Every option at one state", `<p class="small muted">Pick slots left and the gain so far: the value of selling as it is and of each scroll once (then playing on the best way), from the market and scroll prices above. The best row is what the plan does.</p>
@@ -677,8 +677,8 @@ function assumptionsHtml() {
     <p class="small muted">${CLEAN.removed.length ? `${CLEAN.removed.length} listing(s) hidden as mistakes: ${CLEAN.removed.slice(0, 4).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${CLEAN.removed.length > 4 ? ", …" : ""}.` : "No listing was hidden as a mistake."}</p>`;
 }
 function bindAssumptions() {
-  const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); renderLab(); });
-  $("#f-basis").addEventListener("change", (e) => { S.sellBasis = e.target.value; save(); recompute(); renderLab(); });
+  const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  $("#f-basis").addEventListener("change", (e) => { S.sellBasis = e.target.value; save(); recompute(); keepPlace(() => renderLab(), e.target); });
   num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
 function renderScrollRules() {
