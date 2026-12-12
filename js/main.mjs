@@ -314,7 +314,7 @@ async function renderPicker() {
       <label class="field"><span class="field__label">to</span><input id="p-lv2" type="number" min="0" max="200" value="${S.lvMax || ""}" placeholder="any"></label>
       <label class="field"><span class="field__label">Sort (★ favourites always first)</span><select id="p-sort">${[["level", "Level"], ["name", "Name"], ["class", "Class"], ["scanned", "Scanned first"]].map(([v, l]) => `<option value="${v}"${S.sort === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
 </div>
-    <div class="scan-row"><label class="field"><span class="field__label" title="Every page of the listings from this long ago until now">Scan listings of the last</span><select id="p-scanh">${[1, 6, 12, 24].map((h) => `<option value="${h}"${(Number(S.scanHours) || 24) === h ? " selected" : ""}>${h} h</option>`).join("")}</select></label>
+    <div class="scan-row"><label class="field"><span class="field__label" title="Every page of the listings from this long ago until now">Scan listings of the last</span><select id="p-scanh">${[1, 6, 12, 24, 72, 168].map((h) => `<option value="${h}"${(Number(S.scanHours) || 24) === h ? " selected" : ""}>${h < 72 ? h + " h" : h / 24 + " days"}</option>`).join("")}</select></label>
       <button class="btn btn--primary btn--sm" id="scan-item" type="button" title="Reads every listing of this item from cozy.markets with the Chrome extension">Scan this item</button>
       <button class="btn btn--sm" id="scan-cat" type="button">Scan the ${shown.length} shown in ${esc(S.cat)}</button>
       <button class="btn btn--sm" id="scan-all" type="button">Scan everything not hidden</button>
@@ -353,10 +353,10 @@ function bindPicker() {
     if (fav) { const id = fav.dataset.fav; S.favs[id] ? delete S.favs[id] : (S.favs[id] = true); save(); await renderPicker(); return; }
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); S.unread = null; save(); await refresh(); return; }
-    if (e.target.id === "scan-item") return scan([S.itemId], "this item");
+    if (e.target.id === "scan-item") return scan([S.itemId, ...scrollIdsFor(SLOT_OF[DATA?.item?.site_sub] ? DATA.item.site_sub : S.cat)], "this item and its scrolls");
     if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
-    if (e.target.id === "scan-cat") return scan(visibleItems(S.cat).shown.map((i) => i.id), `the shown ${S.cat}`);
-    if (e.target.id === "scan-all") { const ids = []; for (const c of CATS) { await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id)); } return scan([...new Set(ids)], "everything not hidden"); }
+    if (e.target.id === "scan-cat") return scan([...new Set([...visibleItems(S.cat).shown.map((i) => i.id), ...scrollIdsFor(S.cat)])], `the shown ${S.cat} and their scrolls`);
+    if (e.target.id === "scan-all") return scan(await allShownIds(), "everything not hidden, with its scrolls");
   });
   root.addEventListener("change", async (e) => {
     const id = e.target.id;
@@ -364,6 +364,12 @@ function bindPicker() {
     else if (id === "p-scanh") S.scanHours = Number(e.target.value); else if (id === "p-q") S.q = e.target.value; else if (id === "p-sort") S.sort = e.target.value; else return;
     save(); await renderPicker();
   });
+}
+// every item not hidden (hidden items and hidden categories stay out) and every scroll for those categories
+async function allShownIds() {
+  const ids = [];
+  for (const c of CATS) { if (S.hiddenCats?.[c]) continue; await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id), ...scrollIdsFor(c)); }
+  return [...new Set(ids)];
 }
 let scanning = false;
 async function scan(ids, what, extra = {}) {
@@ -709,7 +715,9 @@ async function refreshNow() {
   status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`);
 }
 function mountBar() {
-  mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", url: `https://cozy.markets/items/${S.itemId}` }, job: { kind: "items-scan", params: { ids: [S.itemId], window_seconds: 86400 } },
+  // "Get new listings": every page of every listing of every item you have not hidden (hidden items and categories are left out), and
+  // every scroll for those items, over the window picked above the items (default 24 h)
+  mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", url: `https://cozy.markets/items/${S.itemId}` }, job: async () => ({ kind: "items-scan", params: { ids: await allShownIds(), window_seconds: (Number(S.scanHours) || 24) * 3600 } }),
     load: async () => { const d = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 }); return { capturedAt: d.scan?.captured_at, count: d.listings?.length, unit: "listings", window: d.scan?.window_label ? "listings of the last " + d.scan.window_label : "" }; }, getLabel: "Get new listings", onUpdated: () => refresh() });
 }
 function switchView(v) {
