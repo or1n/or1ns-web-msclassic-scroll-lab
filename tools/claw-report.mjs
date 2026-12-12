@@ -70,7 +70,7 @@ for (const c of claws) {
   const kept = cleanListings(w.rows, { stat: "watk", low: 0.5, high: 3 }).kept;
   const read = kept.filter((l) => Number.isFinite(l.stats?.watk) && Number.isFinite(l.slots ?? l.stats?.slots));
   const mk = (rows) => strictMarket(buildMarket(rows, { stat: "watk", maxSlots: 7, sellQuantile: 0.25, fee: FEE }));
-  const mAll = mk(read), m6 = mk(withinMinutes(read, 360, ref)), m24 = mk(withinMinutes(read, 1440, ref));
+  const mAll = mk(read);
   out(`${all.length} listings, ${read.length} with stats read, ${withinMinutes(read, 360, ref).length} in the last 6 hours before the scan, ${withinMinutes(read, 60, ref).length} in the last hour.`);
   // finished ladder
   const fin = mAll.cells.filter((x) => x.s === 0 && x.n >= 2).sort((a, b) => a.g - b.g);
