@@ -93,13 +93,15 @@ const ageMinutes = () => Math.max(1, Math.min(60, S.ageValue ? S.ageValue * (S.a
 
 const SCROLL_PREFIX = { Claw: ["Claw "], Dagger: ["Dagger "], Bow: ["Bow "], Crossbow: ["Crossbow "], Spear: ["Spear "], Polearm: ["Polearm "], "One-Handed Sword": ["One-Handed Sword "], "One-Handed Axe": ["One-Handed Axe "], "One-Handed Blunt Weapon": ["One-Handed Blunt Weapon "], "Two-Handed Sword": ["Two-handed Sword "], "Two-Handed Axe": ["Two-handed Axe "], "Two-Handed Blunt Weapon": ["Two-handed Blunt Weapon "], Wand: ["Wand "], Staff: ["Staff "], Shield: ["Shield "], Gloves: ["Gloves "], Earring: ["Earring "], Cape: ["Cape "], Hat: ["Hat "], Top: ["Topwear "], Bottom: ["Bottomwear "], Overall: ["Overall Armor "], Shoes: ["Shoes "] };
 // Only the scrolls that matter for a slot (its stats, the chosen stat first), not every family: stat scrolls (DEX, LUK, crit...) come before filler like Accuracy.
+// scroll names the hub has not seen yet: a scan sends them by name and the extension finds them with the site search
+const MISSING_SCROLLS = new Set();
 function scrollIdsFor(cat) {
   const cats = cat === "Fav" ? CATS : [cat];
   const ids = [];
   for (const c of cats) {
     const slot = SLOT_OF[c]; if (!slot) continue;
     const stats = statsFor(slot).sort((a, b) => (b === S.stat) - (a === S.stat));
-    for (const st of stats) for (const t of ["Lesser", "Intermediate", "Greater", "Chaos"]) { const fam = FAMILY_OF(slot, st); const h = HUBSCROLLS.find((x) => norm(x.name) === norm(`${fam} Scroll: ${t}`)); if (h) ids.push(h.id); }
+    for (const st of stats) for (const t of ["Lesser", "Intermediate", "Greater", "Chaos"]) { const fam = FAMILY_OF(slot, st); const nm = `${fam} Scroll: ${t}`, h = HUBSCROLLS.find((x) => norm(x.name) === norm(nm)); if (h) ids.push(h.id); else if (fam) MISSING_SCROLLS.add(nm); }
   }
   return [...new Set(ids)];
 }
@@ -372,7 +374,7 @@ function bindPicker() {
 async function allShownIds() {
   const ids = [];
   for (const c of CATS) { if (S.hiddenCats?.[c]) continue; await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id), ...scrollIdsFor(c)); }
-  return [...new Set(ids)].filter((id) => id < 5000000);   // 5,000,000 and up: hub-made ids cozy.markets has no page for (404)
+  return [...new Set(ids)];   // the extension finds the site id of any item the hub numbered itself
 }
 let scanning = false;
 async function scan(ids, what, extra = {}) {
@@ -384,7 +386,7 @@ async function scan(ids, what, extra = {}) {
   // the progress also goes to the status bar: a redraw of the page must not hide it
   const say = (t) => { msg.textContent = t; try { status(t); } catch { /* status bar optional */ } };
   try {
-    const j = await getNewData({ kind: "items-scan", params: { ids, window_seconds: (Number(S.scanHours) || 24) * 3600, ...extra } }, { onProgress: (t) => say(t) });
+    const j = await getNewData({ kind: "items-scan", params: { ids, names: [...MISSING_SCROLLS], window_seconds: (Number(S.scanHours) || 24) * 3600, ...extra } }, { onProgress: (t) => say(t) });
     LAST_SCAN = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved${j.result?.rate_limited ? ` (the site slowed us down ${j.result.rate_limited}×, handled)` : ""}.`;
     say(LAST_SCAN);
     await refreshScanned(); await refresh();
@@ -720,7 +722,7 @@ async function refreshNow() {
 function mountBar() {
   // "Get new listings": every page of every listing of every item you have not hidden (hidden items and categories are left out), and
   // every scroll for those items, over the window picked above the items (default 24 h)
-  mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", url: `https://cozy.markets/items/${S.itemId}` }, job: async () => ({ kind: "items-scan", params: { ids: await allShownIds(), window_seconds: (Number(S.scanHours) || 24) * 3600 } }),
+  mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", url: `https://cozy.markets/items/${S.itemId}` }, job: async () => ({ kind: "items-scan", params: { ids: await allShownIds(), names: [...MISSING_SCROLLS], window_seconds: (Number(S.scanHours) || 24) * 3600 } }),
     load: async () => { const d = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 }); return { capturedAt: d.scan?.captured_at, count: d.listings?.length, unit: "listings", window: d.scan?.window_label ? "listings of the last " + d.scan.window_label : "" }; }, getLabel: "Get new listings", onUpdated: () => refresh() });
 }
 function switchView(v) {
