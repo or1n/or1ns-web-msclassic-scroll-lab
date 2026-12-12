@@ -12,7 +12,10 @@ import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
 import { EYE_OPEN, eyeButton } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
-import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, table, bindSort } from "/shared/js/bento.mjs";
+import { esc, fmt, meso, pct, ago, ageClass, tile, chip, statusChip, bindSort } from "/shared/js/bento.mjs";
+import { html, svg, nothing, draw as paint, fresh } from "/shared/js/view.mjs";
+import { tableView } from "/shared/js/table-view.mjs";
+import { tileView, badge } from "/shared/js/parts.mjs";
 import { optionTable, cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "/formulas/scroll/engine.mjs";
 import { hotWays, HOT_MODES } from "/formulas/scroll/hot.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
@@ -53,6 +56,8 @@ let USED = {}, NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null
 // ---------- data ----------
 const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
 const cosmetic = (i) => /^cash/i.test(i.stats?.category_meowdb?.raw || "") || i.stats?.slots?.value === 0 || (i.job == null && i.level == null && !Object.keys(i.stats || {}).length);   // no slots, or never in a wearable equip list (cash cosmetics)              // no upgrade slots = cosmetic (e.g. cash gloves): cannot be scrolled
+const iconView = (i, cls = "") => (i?.icon_url ? html`<img class=${`pick-icon ${cls}`} src=${hubUrl(i.icon_url)} alt="" loading="lazy">` : nothing);
+const toned = (v, text) => html`<span class=${v >= 0 ? "pos" : "neg"}>${text}</span>`;
 const iconOf = (i, cls = "") => (i?.icon_url ? `<img class="pick-icon ${cls}" src="${esc(hubUrl(i.icon_url))}" alt="" loading="${cls.includes("hot-icon") || cls.includes("big") ? "eager" : "lazy"}">` : `<span class="pick-icon pick-icon--empty ${cls}" aria-hidden="true">?</span>`);
 
 async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS); } catch { SCROLLMKT = null; } } }
@@ -445,7 +450,7 @@ async function renderCompare(token, target) {
   const meta = (CAT[cat] || []).find((i) => i.id === cur.id), myJob = meta?.job ?? cur.job ?? null, mySub = meta?.site_sub ?? cur.site_sub ?? cat;
   const peers = (CAT[cat] || []).filter((i) => (cur.level == null || i.level === cur.level) && (myJob == null || i.job === myJob) && (i.site_sub ?? mySub) === mySub && genderOk(genderOf(i.game_id)));
   if (peers.length < 2 || target == null) { box.innerHTML = ""; return; }
-  box.innerHTML = tile(`Every ${esc(cat)} at level ${esc(cur.level ?? "?")}: cheapest to reach ${gLabel(target)} ${esc(STAT_LABEL[S.stat] || S.stat)}`, '<p class="empty" id="cmp-msg">Comparing…</p>', { sub: "The same routes, listings and prices as above, worked out for every variant of this slot." });
+  fresh(tileView(`Every ${cat} at level ${cur.level ?? "?"}: cheapest to reach ${gLabel(target)} ${STAT_LABEL[S.stat] || S.stat}`, html`<p class="empty" id="cmp-msg">Comparing…</p>`, { sub: "The same routes, listings and prices as above, worked out for every variant of this slot." }), box);
   const sc = active(), rows = [];
   let i = 0;
   const unscanned = peers.filter((p) => !ITEMSCANNED.has(p.id));
@@ -476,15 +481,15 @@ async function renderCompare(token, target) {
   for (const u of unscanned) rows.push({ id: u.id, name: u.name, icon: u.icon_url, route: null, finished: null, start: null, listings: 0, how: "not scanned yet" });
   for (const r of rows) { r.best = Math.min(r.route ?? Infinity, r.finished ?? Infinity); r.how = r.how || (r.best === Infinity ? "—" : r.route != null && r.route <= (r.finished ?? Infinity) ? "scroll it" : "buy it finished"); }
   rows.sort((a, b) => a.best - b.best);
-  box.innerHTML = tile(`Every ${esc(cat)} at level ${esc(cur.level ?? "?")}: cheapest to reach ${gLabel(target)} ${esc(STAT_LABEL[S.stat] || S.stat)}`, table({ columns: [
-    { key: "name", label: "Item", cell: (r) => `<span class="tt-row-icon">${iconOf({ icon_url: r.icon })}<b>${esc(r.name)}</b>${r.id === cur.id ? ' <span class="badge badge--good">open</span>' : ""}</span>`, value: (r) => r.name },
-    { key: "best", label: "Cheapest", num: true, cell: (r) => (r.best === Infinity ? "—" : `<b>${meso(r.best)}</b>`) },
+  fresh(html`${tileView(`Every ${cat} at level ${cur.level ?? "?"}: cheapest to reach ${gLabel(target)} ${STAT_LABEL[S.stat] || S.stat}`, tableView({ columns: [
+    { key: "name", label: "Item", cell: (r) => html`<span class="tt-row-icon">${iconView({ icon_url: r.icon })}<b>${r.name}</b>${r.id === cur.id ? html` <span class="badge badge--good">open</span>` : nothing}</span>`, value: (r) => r.name },
+    { key: "best", label: "Cheapest", num: true, cell: (r) => (r.best === Infinity ? "—" : html`<b>${meso(r.best)}</b>`) },
     { key: "how", label: "How" },
     { key: "route", label: "Scroll route", num: true, cell: (r) => (r.route != null ? meso(r.route) : "—") },
     { key: "finished", label: "Buy finished", num: true, cell: (r) => (r.finished != null ? meso(r.finished) : "—") },
     { key: "start", label: "Start from", num: true, cell: (r) => (r.start != null ? meso(r.start) : "—") },
     { key: "listings", label: "Listings", num: true },
-  ], rows, sort: { key: "best", dir: 1 } }), { sub: "The same routes, listings and prices as above, worked out for every variant of this slot." }) + (unscanned.length ? `<p class="small"><button type="button" class="btn btn--sm btn--primary" id="cmp-scan">Scan the ${unscanned.length} variant${unscanned.length === 1 ? "" : "s"} not scanned yet</button> <span class="muted">to include ${unscanned.map((u) => esc(u.name)).join(", ")}</span></p>` : "");
+  ], rows, sort: { key: "best", dir: 1 } }), { sub: "The same routes, listings and prices as above, worked out for every variant of this slot." })}${unscanned.length ? html`<p class="small"><button type="button" class="btn btn--sm btn--primary" id="cmp-scan">Scan the ${unscanned.length} variant${unscanned.length === 1 ? "" : "s"} not scanned yet</button> <span class="muted">to include ${unscanned.map((u) => u.name).join(", ")}</span></p>` : nothing}`, box);
   $("#cmp-scan")?.addEventListener("click", () => scan(unscanned.map((u) => u.id), "the other variants of this slot"));
 }
 let CMPTOKEN = 0;
@@ -496,20 +501,21 @@ async function renderHistory() {
   try { h = await hub(`/api/history?item_id=${DATA.item.id}`, { ttl: 20000 }); } catch { /* hub older than the history feature */ }
   const snaps = (h?.snapshots || []).filter((s) => s.median != null), sales = h?.sales || [];
   const chart = (pts, key, label) => {
-    if (pts.length < 2) return "";
+    if (pts.length < 2) return nothing;
     const W = 560, H = 140, pad = 34, ys = pts.map((p) => p[key]), lo = Math.min(...ys), hi = Math.max(...ys), t0 = Date.parse(pts[0].captured_at), t1 = Date.parse(pts.at(-1).captured_at) || t0 + 1;
     const X = (p) => pad + ((Date.parse(p.captured_at) - t0) / (t1 - t0 || 1)) * (W - pad - 8), Y = (v) => H - 18 - ((v - lo) / (hi - lo || 1)) * (H - 34);
-    return `<figure class="hchart"><figcaption class="small muted">${esc(label)}: ${meso(lo)} to ${meso(hi)}</figcaption><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} over time"><polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts.map((p) => X(p).toFixed(1) + "," + Y(p[key]).toFixed(1)).join(" ")}"/>${pts.map((p) => `<circle cx="${X(p).toFixed(1)}" cy="${Y(p[key]).toFixed(1)}" r="2.5" class="dot" fill="var(--accent)"><title>${esc(new Date(p.captured_at).toLocaleString("en-GB"))}: ${meso(p[key])}</title></circle>`).join("")}</svg></figure>`;
+    return html`<figure class="hchart"><figcaption class="small muted">${label}: ${meso(lo)} to ${meso(hi)}</figcaption><svg viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`${label} over time`}><polyline fill="none" stroke="var(--accent)" stroke-width="2" points=${pts.map((p) => X(p).toFixed(1) + "," + Y(p[key]).toFixed(1)).join(" ")}/>${pts.map((p) => svg`<circle cx=${X(p).toFixed(1)} cy=${Y(p[key]).toFixed(1)} r="2.5" class="dot" fill="var(--accent)"><title>${new Date(p.captured_at).toLocaleString("en-GB")}: ${meso(p[key])}</title></circle>`)}</svg></figure>`;
   };
-  const body = (snaps.length >= 2 ? chart(snaps, "median", "Median listed price") + chart(snaps.filter((s) => s.day_sold_avg != null).map((s) => ({ ...s, sold_avg: s.day_sold_avg })), "sold_avg", "Average sold price (per day)") : '<p class="small muted">The history builds with every scan: each scan saves the market numbers of that moment. It needs two scans of this item to draw a line (restart the hub once if it is older than the history feature).</p>')
-    + (sales.length ? table({ columns: [
-      { key: "sold_at", label: "Sold", cell: (r) => esc(ago(r.sold_at)), value: (r) => Date.parse(r.sold_at) },
+  const SALE_STATS = { watk: "W.ATK", matk: "M.ATK", str: "STR", dex: "DEX", int: "INT", luk: "LUK", acc: "ACC", avoid: "AVOID", critRate: "Crit", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" };
+  const body = html`${snaps.length >= 2 ? html`${chart(snaps, "median", "Median listed price")}${chart(snaps.filter((s) => s.day_sold_avg != null).map((s) => ({ ...s, sold_avg: s.day_sold_avg })), "sold_avg", "Average sold price (per day)")}` : html`<p class="small muted">The history builds with every scan: each scan saves the market numbers of that moment. It needs two scans of this item to draw a line (restart the hub once if it is older than the history feature).</p>`}
+    ${sales.length ? tableView({ columns: [
+      { key: "sold_at", label: "Sold", cell: (r) => ago(r.sold_at), value: (r) => Date.parse(r.sold_at) },
       { key: "price", label: "Price", num: true, cell: (r) => meso(r.price) },
-      { key: "stats", label: "Stats", cell: (r) => { const st = r.stats?.st || r.stats || {}, sl = r.stats?.sl ?? r.stats?.slots; const L = { watk: "W.ATK", matk: "M.ATK", str: "STR", dex: "DEX", int: "INT", luk: "LUK", acc: "ACC", avoid: "AVOID", critRate: "Crit", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump" }; const parts = Object.keys(L).filter((k) => Number(st[k])).map((k) => L[k] + " " + st[k]); if (sl != null) parts.unshift(sl + " slots"); return parts.length ? `<small>${esc(parts.join(" · "))}</small>` : '<span class="muted">—</span>'; }, value: (r) => Number((r.stats?.st || r.stats || {})[S.stat]) || 0 },
-      { key: "shop", label: "Seller", cell: (r) => esc(r.shop || "—") }, { key: "shop_title", label: "Shop", cell: (r) => (r.shop_title ? "“" + esc(r.shop_title) + "”" : "—") },
+      { key: "stats", label: "Stats", cell: (r) => { const st = r.stats?.st || r.stats || {}, sl = r.stats?.sl ?? r.stats?.slots; const parts = Object.keys(SALE_STATS).filter((k) => Number(st[k])).map((k) => SALE_STATS[k] + " " + st[k]); if (sl != null) parts.unshift(sl + " slots"); return parts.length ? html`<small>${parts.join(" · ")}</small>` : html`<span class="muted">—</span>`; }, value: (r) => Number((r.stats?.st || r.stats || {})[S.stat]) || 0 },
+      { key: "shop", label: "Seller", cell: (r) => r.shop || "—" }, { key: "shop_title", label: "Shop", cell: (r) => (r.shop_title ? "“" + r.shop_title + "”" : "—") },
       { key: "channel", label: "Where", cell: (r) => (r.channel != null ? "Ch " + r.channel : "—") + (r.room != null ? " · Room " + r.room : "") },
-    ], rows: sales.slice(0, 40), sort: { key: "sold_at", dir: -1 } }) : "");
-  box.innerHTML = tile(`History: ${esc(DATA.item.name)}`, body, { sub: "Market numbers and the sales seen on cozy.markets (each sale once, with the seller, shop, channel and room)." });
+    ], rows: sales.slice(0, 40), sort: { key: "sold_at", dir: -1 } }) : nothing}`;
+  fresh(tileView(`History: ${DATA.item.name}`, body, { sub: "Market numbers and the sales seen on cozy.markets (each sale once, with the seller, shop, channel and room)." }), box);
 }
 
 // ---------- page order: what you set once first (market states, filters, citizenship), then the rules, the item and its routes ----------
@@ -584,12 +590,12 @@ function renderLab() {
     return { target: t, scroll: r.built?.cost ?? null, finished: r.finished?.price ?? null, best: r.built && r.finished ? (r.built.cost < r.finished.price ? "scroll" : "buy finished") : r.built ? "scroll" : r.finished ? "buy finished" : "—", saving: r.built && r.finished ? r.finished.price - r.built.cost : null,
       sell, margin: sell != null && r.built ? sell - r.built.cost : null, marginPct: sell != null && r.built && r.built.cost > 0 ? (sell - r.built.cost) / r.built.cost : null, chance: rt ? rt.done : null, capital: r.built ? r.built.start.price + (rt?.spend ?? 0) : null, startN: startCell?.n ?? null };
   });
-  const drawLadder = () => { $("#ladder").innerHTML = table({ columns: [{ key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) }, { key: "scroll", label: "Scroll route", num: true, cell: (r) => (r.scroll == null ? "—" : r.scroll < 0 ? `<span class="pos">profit ${meso(-r.scroll)}</span>` : meso(r.scroll)) }, { key: "finished", label: "Buy finished", num: true, cell: (r) => meso(r.finished) }, { key: "best", label: "Cheaper" }, { key: "saving", label: "Saving (scroll)", num: true, cell: (r) => (r.saving == null ? "—" : `<span class="${r.saving >= 0 ? "pos" : "neg"}">${meso(r.saving)}</span>`) },
+  const drawLadder = () => paint(tableView({ columns: [{ key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) }, { key: "scroll", label: "Scroll route", num: true, cell: (r) => (r.scroll == null ? "—" : r.scroll < 0 ? html`<span class="pos">profit ${meso(-r.scroll)}</span>` : meso(r.scroll)) }, { key: "finished", label: "Buy finished", num: true, cell: (r) => meso(r.finished) }, { key: "best", label: "Cheaper" }, { key: "saving", label: "Saving (scroll)", num: true, cell: (r) => (r.saving == null ? "—" : toned(r.saving, meso(r.saving))) },
     { key: "sell", label: "Sells for (after fee)", num: true, cell: (r) => (r.sell == null ? "—" : meso(r.sell)) },
-    { key: "margin", label: "Margin if you make and sell it", num: true, cell: (r) => (r.margin == null ? "—" : `<span class="${r.margin >= 0 ? "pos" : "neg"}">${meso(r.margin)}${r.marginPct != null ? ` <small>(${pct(r.marginPct, 0)})</small>` : ""}</span>`) },
+    { key: "margin", label: "Margin if you make and sell it", num: true, cell: (r) => (r.margin == null ? "—" : toned(r.margin, html`${meso(r.margin)}${r.marginPct != null ? html` <small>(${pct(r.marginPct, 0)})</small>` : nothing}`)) },
     { key: "chance", label: "A try finishes", num: true, cell: (r) => (r.chance == null ? "—" : pct(r.chance, 0)) },
     { key: "capital", label: "Mesos tied up per try", num: true, cell: (r) => (r.capital == null ? "—" : meso(r.capital)) },
-    { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? `<span class="neg" title="Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat">${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }); };
+    { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? html`<span class="neg" title=${`Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat`}>${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }), $("#ladder"));
   drawLadder(); bindSort($("#ladder"), sorts.ladder, drawLadder);
   $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(e.target.value) || 5)); save(); keepPlace(() => renderLab(), e.target); });
   $("#b-target").addEventListener("change", (e) => { S.target = Number(e.target.value); save(); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
@@ -627,14 +633,14 @@ function renderLab() {
       <div class="mcards">${rows.slice(0, 12).map(cardHtml).join("") || '<p class="empty">No listing from the last hour has a positive expected profit with these assumptions. Older listings are gone or sniped, so scan again for fresh ones (or lower the resale percentile).</p>'}</div><div id="merch-plan"></div>
       <details class="more"><summary>All ${rows.length} as a table</summary><div id="merch-table"></div></details>`,
     { sub: `${rows.length} listings with a positive expected profit${S.capital ? ` under ${meso(S.capital)}` : ""}.` }));
-  const drawM = () => { $("#merch-table").innerHTML = table({ columns: [
+  const drawM = () => paint(tableView({ columns: [
     { key: "price", label: "Buy at", num: true, cell: (r) => meso(r.price) },
     { key: "vsMedian", label: "vs usual", num: true, cell: (r) => (r.vsMedian == null ? "—" : Math.round(r.vsMedian * 100) + "%") },
-    { key: "state", label: "State", cell: (r) => esc(stateLabel(r.s, r.g)), value: (r) => r.s * 1000 + r.g },
-    { key: "value", label: "Expected sale", num: true, cell: (r) => meso(r.value) }, { key: "profit", label: "Profit", num: true, cell: (r) => `<b class="${r.profit >= 0 ? "pos" : "neg"}">${meso(r.profit)}</b>` },
-    { key: "shop", label: "Seller", cell: (r) => esc(r.shop || "—") }, { key: "channel", label: "Ch", num: true, cell: (r) => (r.channel ?? "—") }, { key: "room", label: "Room", num: true, cell: (r) => (r.room ?? "—") },
-    { key: "listed_at", label: "Listed", cell: (r) => (r.listed_at ? esc(ago(r.listed_at)) : "—") },
-  ], rows, sort: sorts.merch }); };
+    { key: "state", label: "State", cell: (r) => stateLabel(r.s, r.g), value: (r) => r.s * 1000 + r.g },
+    { key: "value", label: "Expected sale", num: true, cell: (r) => meso(r.value) }, { key: "profit", label: "Profit", num: true, cell: (r) => html`<b class=${r.profit >= 0 ? "pos" : "neg"}>${meso(r.profit)}</b>` },
+    { key: "shop", label: "Seller", cell: (r) => r.shop || "—" }, { key: "channel", label: "Ch", num: true, cell: (r) => r.channel ?? "—" }, { key: "room", label: "Room", num: true, cell: (r) => r.room ?? "—" },
+    { key: "listed_at", label: "Listed", cell: (r) => (r.listed_at ? ago(r.listed_at) : "—") },
+  ], rows, sort: sorts.merch }), $("#merch-table"));
   drawM(); bindSort($("#merch-table"), sorts.merch, drawM);
   host.onclick = async (e) => {
     const plan = e.target.closest("[data-plan]"), gone = e.target.closest("[data-gone]");
@@ -649,14 +655,14 @@ function renderLab() {
   const drawOpt = () => {
     const s0 = Number($("#opt-s").value) || 0, g0 = Number($("#opt-g").value) || 0; S.optS = s0; S.optG = g0;
     const rows = optionTable({ s: s0, g: g0, scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc }), unit, destroy: S.destroy / 100 });
-    $("#opt-out").innerHTML = table({ columns: [
-      { key: "action", label: "Option", cell: (r) => (r.action === "sell" ? "Sell as it is" : esc(r.scroll.label || r.scroll.tier) + (r.best ? " " + chip("best", "good") : "")), value: (r) => r.value * 0 + (r.action === "sell" ? "0" : r.scroll.tier) },
+    paint(tableView({ columns: [
+      { key: "action", label: "Option", cell: (r) => (r.action === "sell" ? "Sell as it is" : html`${r.scroll.label || r.scroll.tier}${r.best ? html` ${badge("best", "good")}` : nothing}`), value: (r) => r.value * 0 + (r.action === "sell" ? "0" : r.scroll.tier) },
       { key: "price", label: "Scroll price", num: true, cell: (r) => (r.action === "sell" ? "" : meso(r.spend)), value: (r) => r.spend },
       { key: "pPass", label: "Passes", num: true, cell: (r) => (r.pPass == null ? "" : pct(r.pPass, 0)), value: (r) => r.pPass },
       { key: "pBoom", label: "Item destroyed", num: true, cell: (r) => (r.pBoom ? pct(r.pBoom, 0) : "0%"), value: (r) => r.pBoom },
       { key: "value", label: "Expected value", num: true, cell: (r) => meso(r.value), value: (r) => r.value },
       { key: "vs", label: "Against the best", num: true, cell: (r) => (r.best ? "" : meso(r.vsBest)), value: (r) => r.vsBest },
-    ], rows, sort: { key: "value", dir: -1 }, empty: "No price for this state yet." });
+    ], rows, sort: { key: "value", dir: -1 }, empty: "No price for this state yet." }), $("#opt-out"));
   };
   $("#opt-s").addEventListener("change", drawOpt); $("#opt-g").addEventListener("change", drawOpt); drawOpt();
 
@@ -670,7 +676,7 @@ function renderLab() {
   host.insertAdjacentHTML("beforeend", `<details class="more tile-surface pad" open><summary>Removed listings (${gone.length}): marked unavailable</summary>${gone.length ? `<div class="removed">${gone.map((g, i) => `<div class="removed__row"><span>${meso(g.price)} · ${esc(stateLabel(g.slots ?? g.stats?.slots, g.stats?.[S.stat]))} · ${esc(g.shop || "seller unknown")} · ${g.channel != null ? "Ch " + g.channel : ""}</span><button type="button" class="btn btn--sm" data-restore="${i}">Bring back</button></div>`).join("")}</div>` : '<p class="empty">Nothing removed.</p>'}</details>`);
   host.querySelectorAll("[data-restore]").forEach((bt) => bt.addEventListener("click", async () => { const g = gone[Number(bt.dataset.restore)]; await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: g.sig, restore: true }); await refresh(); }));
   const crow = m.cells.map((c) => ({ ...c }));
-  const drawC = () => { $("#cells").innerHTML = table({ columns: [{ key: "s", label: "Slots left", num: true }, { key: "g", label: (STAT_LABEL[S.stat] || S.stat).toUpperCase(), num: true, cell: (r) => gLabel(r.g) }, { key: "n", label: "Listings", num: true }, { key: "min", label: "Lowest", num: true, cell: (r) => meso(r.min) }, { key: "sell", label: "Resale", num: true, cell: (r) => meso(r.sell) }, { key: "median", label: "Median", num: true, cell: (r) => meso(r.median) }], rows: crow, sort: sorts.cells }); };
+  const drawC = () => paint(tableView({ columns: [{ key: "s", label: "Slots left", num: true }, { key: "g", label: (STAT_LABEL[S.stat] || S.stat).toUpperCase(), num: true, cell: (r) => gLabel(r.g) }, { key: "n", label: "Listings", num: true }, { key: "min", label: "Lowest", num: true, cell: (r) => meso(r.min) }, { key: "sell", label: "Resale", num: true, cell: (r) => meso(r.sell) }, { key: "median", label: "Median", num: true, cell: (r) => meso(r.median) }], rows: crow, sort: sorts.cells }), $("#cells"));
   drawC(); bindSort($("#cells"), sorts.cells, drawC);
   renderScrollRules();
   enhanceInputs(host);
@@ -695,16 +701,16 @@ function bindAssumptions() {
 function renderScrollRules() {
   const rows = SCROLLS.map((x) => ({ ...x }));
   const draw = () => {
-    $("#sc-table").innerHTML = `<p class="small muted">Lesser 100%, Intermediate 60%, Greater 10%, Chaos 10% (a failed Chaos destroys the item 50% of the time). A scroll with no listing is not available.</p>` + table({ columns: [
+    paint(html`<p class="small muted">Lesser 100%, Intermediate 60%, Greater 10%, Chaos 10% (a failed Chaos destroys the item 50% of the time). A scroll with no listing is not available.</p>${tableView({ columns: [
       { key: "label", label: "Scroll" }, { key: "success", label: "Success", num: true, cell: (r) => pct(r.success, 0) },
       { key: "gain", label: "Gain", num: true, cell: (r) => (r.gain != null ? gLabel(r.gain) : "?") },
-      { key: "price", label: "Price used", num: true, cell: (r) => (r.price != null ? meso(r.price) : `<span class="neg">not available</span>`) },
+      { key: "price", label: "Price used", num: true, cell: (r) => (r.price != null ? meso(r.price) : html`<span class="neg">not available</span>`) },
       { key: "destroyOnFail", label: "Destroyed on fail", num: true, cell: (r) => pct(r.destroyOnFail, 0) },
-      { key: "listedNow", label: "Listed now", num: true, cell: (r) => (r.listedNow == null ? "—" : r.listedNow ? r.listedNow : `<span class="neg">none</span>`) },
+      { key: "listedNow", label: "Listed now", num: true, cell: (r) => (r.listedNow == null ? "—" : r.listedNow ? r.listedNow : html`<span class="neg">none</span>`) },
       { key: "cheapest", label: "Cheapest", num: true, cell: (r) => (r.cheapest != null ? meso(r.cheapest) : "—") },
-      { key: "used", label: "Seen used", num: true, value: (r) => USED[norm(r.name || r.label)] ?? -1, cell: (r) => { const u = USED[norm(r.name || r.label)]; return u ? `<span title="Times this scroll shows on sold equips (from their stats)">${u}</span>` : "—"; } },
+      { key: "used", label: "Seen used", num: true, value: (r) => USED[norm(r.name || r.label)] ?? -1, cell: (r) => { const u = USED[norm(r.name || r.label)]; return u ? html`<span title="Times this scroll shows on sold equips (from their stats)">${u}</span>` : "—"; } },
       { key: "hubPrice", label: "Usual sold", num: true, cell: (r) => (r.hubPrice != null ? meso(r.hubPrice) : "—") },
-    ], rows, sort: sorts.scrolls, empty: "No scrolls for this slot and stat." });
+    ], rows, sort: sorts.scrolls, empty: "No scrolls for this slot and stat." })}`, $("#sc-table"));
   };
   draw(); bindSort($("#sc-table"), sorts.scrolls, draw);
   $("#sc-table").addEventListener("change", (e) => { const i = e.target.closest(".sc-in-disabled"); if (!i) return; const o = (S.custom[i.dataset.id] = S.custom[i.dataset.id] || {}); o[i.dataset.f] = i.value === "" ? null : Number(i.value); save(); refresh(); });
