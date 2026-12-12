@@ -372,7 +372,7 @@ function bindPicker() {
 async function allShownIds() {
   const ids = [];
   for (const c of CATS) { if (S.hiddenCats?.[c]) continue; await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id), ...scrollIdsFor(c)); }
-  return [...new Set(ids)];
+  return [...new Set(ids)].filter((id) => id < 5000000);   // 5,000,000 and up: hub-made ids cozy.markets has no page for (404)
 }
 let scanning = false;
 async function scan(ids, what, extra = {}) {
