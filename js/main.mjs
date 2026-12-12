@@ -100,7 +100,6 @@ const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${gLabel(g)}`;
 // Merching only looks at listings of the last hour (older ones are gone or sniped); you may narrow it, never widen it. Older listings still set prices.
 const ageMinutes = () => Math.max(1, Math.min(60, S.ageValue ? S.ageValue * (S.ageUnit === "h" ? 60 : 1) : 60));
 
-const SCROLL_PREFIX = { Claw: ["Claw "], Dagger: ["Dagger "], Bow: ["Bow "], Crossbow: ["Crossbow "], Spear: ["Spear "], Polearm: ["Polearm "], "One-Handed Sword": ["One-Handed Sword "], "One-Handed Axe": ["One-Handed Axe "], "One-Handed Blunt Weapon": ["One-Handed Blunt Weapon "], "Two-Handed Sword": ["Two-handed Sword "], "Two-Handed Axe": ["Two-handed Axe "], "Two-Handed Blunt Weapon": ["Two-handed Blunt Weapon "], Wand: ["Wand "], Staff: ["Staff "], Shield: ["Shield "], Gloves: ["Gloves "], Earring: ["Earring "], Cape: ["Cape "], Hat: ["Hat "], Top: ["Topwear "], Bottom: ["Bottomwear "], Overall: ["Overall Armor "], Shoes: ["Shoes "] };
 // Only the scrolls that matter for a slot (its stats, the chosen stat first), not every family: stat scrolls (DEX, LUK, crit...) come before filler like Accuracy.
 // scroll names the hub has not seen yet: a scan sends them by name and the extension finds them with the site search
 const MISSING_SCROLLS = new Set();
@@ -139,7 +138,6 @@ const heroChips = (it) => STAT_CHIPS.map(([k, label, tone]) => {
   return html`<span class="stat-chip${tone ? " stat-chip--" + tone : ""}" title="${rolls ? "Clean range " + lo + "–" + hi + " (a dropped copy rolls within 10%)" : ""}"><small>${label}</small>${v}${rolls && hi > lo ? html`<em> ${lo}–${hi}</em>` : ""}</span>`;
 });
 
-const CAT_GLYPH = { Dagger: "🔪", Bow: "🏹", Crossbow: "🏹", Spear: "🔱", Polearm: "🔱", "One-Handed Sword": "⚔️", "One-Handed Axe": "🪓", "One-Handed Blunt Weapon": "🔨", "Two-Handed Sword": "⚔️", "Two-Handed Axe": "🪓", "Two-Handed Blunt Weapon": "🔨", Wand: "🪄", Staff: "🪄", Shield: "🛡️", Claw: "🗡️", Gloves: "🧤", Earring: "💎", Cape: "🧣", Hat: "🎩", Top: "👕", Bottom: "👖", Overall: "🥋", Shoes: "👟" };
 const TIER_GLYPH = { lesser: "🟢", intermediate: "🟡", greater: "🟠", chaos: "🔥" };
 const catTabs = () => { const hc = S.hiddenCats || {}; const shown = CATS.filter((c) => !hc[c]), gone = CATS.filter((c) => hc[c]);
   return html`<div class="cat-tabs" role="tablist" aria-label="Item category"><button type="button" role="tab" class="cat-tab cat-tab--fav${S.cat === "Fav" ? " is-on" : ""}" data-cat="Fav" aria-selected="${S.cat === "Fav"}" title="Your favourites from every category">★ Favourites</button><button type="button" role="tab" class="cat-tab cat-tab--hot${S.cat === "Hot" ? " is-on" : ""}" data-cat="Hot" aria-selected="${S.cat === "Hot"}" title="The best ways to make mesos by scrolling, from all scanned data">🔥 Hot</button>${shown.map((c) => html`<span class="cat-wrap"><button type="button" role="tab" class="cat-tab${c === S.cat ? " is-on" : ""}" data-cat="${c}" aria-selected="${c === S.cat}">${c}</button><button type="button" class="cat-eye" data-cat-eye="${c}" title="Hide the ${c} category (you can show it again below)" aria-label="Hide ${c}">👁</button></span>`)}</div>${gone.length ? html`<div class="cat-hidden small muted">Hidden: ${gone.map((c) => html`<button type="button" class="cat-eye cat-eye--off" data-cat-eye="${c}" title="Show the ${c} category again" aria-label="Show ${c}">🚫 ${c}</button>`)}</div>` : ""}`; };
@@ -151,7 +149,6 @@ let HOTINFO = { stale: 0, newest: null };
 let HOTSETS = [], CAL = null, HOTFUNNEL = null, HOTHIDDEN = 0;
 /** Can this character wear the item? Class (an item for "Any" class fits all) and level. */
 const JOBWORD = { warrior: "warrior", mage: "mage", magician: "mage", bowman: "bowman", archer: "bowman", thief: "thief" };   // Mage is the class (Magician is its first job); Pirate is not out yet
-function classOk(item, c) { const ij = String(item?.job ?? "").toLowerCase(), cj = JOBWORD[String(c?.job).toLowerCase()] || String(c?.job).toLowerCase(); return !ij || ij === "any" || ij === "all" || ij.includes(cj) || cj === "any"; }
 function canWear(item, c) {
   if (!item || !c) return true;
   const ij = String(item.job ?? "").toLowerCase(), cj = JOBWORD[String(c.job).toLowerCase()] || String(c.job).toLowerCase();
@@ -425,19 +422,6 @@ function overviewHtml() {
       ${rows.length ? html`<div class="ladder">${rows.map((r) => html`<div class="ladder__row"><span class="ladder__g">${gLabel(r.g)}</span>${bar(r.n, Math.max(...rows.map((x) => x.n)))}<span class="ladder__n">${r.n}×</span><span class="ladder__p">from ${meso(r.min)}</span><span class="ladder__m muted">median ${meso(r.med)}</span></div>`)}</div>` : html`<p class="empty">No clean listing with a readable stat yet. Scan this item.</p>`}</div>`;
 }
 
-function phasesHtml(policy, finalNote) {
-  const steps = policy.filter((p) => p.do === "scroll");
-  if (!steps.length) return html`<p class="empty">No scrolling needed.</p>`;
-  const fail = (p) => {
-    if (p.scroll.success >= 1) return "";
-    const d = p.scroll.destroyOnFail ?? S.destroy / 100;
-    const of = String(p.onFail || "");
-    const what = of.startsWith("scroll") ? "carry on: " + of.slice(7) : of === "abandon" ? "sell it and start again" : of === "done" ? "already enough" : "sell it as it is";
-    return html`<div class="ph__fail"><b>${Math.round((1 - p.scroll.success) * 100)}% fails</b>${d >= 1 ? ": the item is destroyed" : d > 0 ? `: ${Math.round(d * 100)}% destroyed, else ` + what : ": slot used, then " + what}</div>`;
-  };
-  return html`<div class="phases" role="list" aria-label="Scroll steps, one column per slot">${steps.map((p, i) => html`<div class="ph" role="listitem"><div class="ph__slot">Slot ${i + 1}</div><div class="ph__scroll ph__scroll--${p.scroll.tier}"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${p.scroll.tier}.png" alt="" width="24" height="24"><b>${p.scroll.label}</b><span>${gLabel(p.scroll.gain)} · ${meso(p.scroll.price)}</span></div><div class="ph__state muted">${stateLabel(p.s, p.g)}</div>${fail(p)}</div>`)}
-    <div class="ph ph--end"><div class="ph__slot">Result</div><div class="ph__scroll ph__scroll--end"><b>${finalNote}</b></div></div></div>`;
-}
 
 // who, where and when for a listing: seller, shop name, channel, room, map, how long ago
 const whereText = (l) => [l.listed_at ? "🕒 " + (ago(l.listed_at)) : null, l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, l.map_name && !/^free market\s*<\d+>$/i.test(String(l.map_name).trim()) ? (l.map_name) : null, l.shop ? "👤 " + (l.shop) : null, l.shop_title ? "🏪 “" + (l.shop_title) + "”" : null].filter(Boolean).map((x) => " · " + x).join("");   // plain text
