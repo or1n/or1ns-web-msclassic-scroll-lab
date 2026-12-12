@@ -2,7 +2,7 @@
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
 import { keepPlace } from "/shared/js/keep-place.mjs";
-import "/shared/js/central-store.mjs?app=scroll-lab&prefix=scroll-lab.";
+import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { loadForecast, forecastCell, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 let FC = null;   // the look-alike forecast for this item (hub /api/forecast)
