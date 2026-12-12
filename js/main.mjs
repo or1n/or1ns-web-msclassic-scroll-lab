@@ -107,8 +107,9 @@ function scrollIdsFor(cat) {
 function visibleItems(cat) {
   const list = (cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []).filter((i) => S.favs[i.id]) : (CAT[cat] || [])).filter((i) => i.level == null || i.level <= 70);
   const actChars = (S.chars || []).filter((c) => c.on);
-  const charOk = (i) => !S.charOnly || !actChars.length || actChars.some((c) => canWear(i, c));   // only gear one of your ticked characters can wear
-  const pass = (i) => charOk(i) && (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) &&(S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && genderOk(genderOf(i.game_id));
+  // only gear the class of one of your ticked characters can wear (any level: a flip can be above it); never NX, never items nobody can get
+  const charOk = (i) => !actChars.length || actChars.some((c) => classOk(i, c));
+  const pass = (i) => charOk(i) && (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) &&(S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && !unavailable(i) && genderOk(genderOf(i.game_id));
   const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
   const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || (unavailable(a) - unavailable(b)) || by(a, b) || a.name.localeCompare(b.name));
   return { shown: sorted.filter((i) => !S.hidden[i.id]), hidden: sorted.filter((i) => S.hidden[i.id]) };
@@ -139,6 +140,7 @@ let HOTINFO = { stale: 0, newest: null };
 let HOTSETS = [], CAL = null, HOTFUNNEL = null, HOTHIDDEN = 0;
 /** Can this character wear the item? Class (an item for "Any" class fits all) and level. */
 const JOBWORD = { warrior: "warrior", mage: "mage", magician: "mage", bowman: "bowman", archer: "bowman", thief: "thief" };   // Mage is the class (Magician is its first job); Pirate is not out yet
+function classOk(item, c) { const ij = String(item?.job ?? "").toLowerCase(), cj = JOBWORD[String(c?.job).toLowerCase()] || String(c?.job).toLowerCase(); return !ij || ij === "any" || ij === "all" || ij.includes(cj) || cj === "any"; }
 function canWear(item, c) {
   if (!item || !c) return true;
   const ij = String(item.job ?? "").toLowerCase(), cj = JOBWORD[String(c.job).toLowerCase()] || String(c.job).toLowerCase();
@@ -307,7 +309,7 @@ async function renderPicker() {
     ${catTabs()}
     <div class="pick-tools">
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
-      <label class="small" style="display:inline-flex;gap:.4rem;align-items:center" title="Hides gear none of your ticked characters can wear"><input type="checkbox" id="p-charonly"${S.charOnly ? " checked" : ""}> Only what my ticked characters can wear</label>
+      <span class="small muted" title="Set under Your characters">Showing gear for: ${esc((S.chars || []).filter((c) => c.on).map((c) => `${c.name} (${c.job})`).join(", ") || "every class (add a character to narrow it)")}</span>
       ${genderSelect("p-gender")}
       <label class="field"><span class="field__label">Class</span><select id="p-job">${[["all", "All classes"], ["Warrior", "Warrior"], ["Mage", "Mage"], ["Bowman", "Bowman"], ["Thief", "Thief"]].map(([k, l]) => `<option value="${k}"${S.job === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
@@ -353,6 +355,7 @@ function bindPicker() {
     if (fav) { const id = fav.dataset.fav; S.favs[id] ? delete S.favs[id] : (S.favs[id] = true); save(); await renderPicker(); return; }
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); S.unread = null; save(); await refresh(); return; }
+    if (e.target.id === "scan-item" && !visibleItems(S.cat === "Fav" ? "Fav" : S.cat).shown.concat(visibleItems(S.cat).hidden).some((i) => i.id === S.itemId)) { const m = $("#scan-msg"); if (m) m.textContent = "This item is not for your characters' class, is NX or cannot be had: not scanned."; return; }
     if (e.target.id === "scan-item") return scan([S.itemId, ...scrollIdsFor(SLOT_OF[DATA?.item?.site_sub] ? DATA.item.site_sub : S.cat)], "this item and its scrolls");
     if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
     if (e.target.id === "scan-cat") return scan([...new Set([...visibleItems(S.cat).shown.map((i) => i.id), ...scrollIdsFor(S.cat)])], `the shown ${S.cat} and their scrolls`);
