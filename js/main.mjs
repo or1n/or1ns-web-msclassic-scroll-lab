@@ -107,8 +107,8 @@ function scrollIdsFor(cat) {
 function visibleItems(cat) {
   const list = (cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []).filter((i) => S.favs[i.id]) : (CAT[cat] || [])).filter((i) => i.level == null || i.level <= 70);
   const actChars = (S.chars || []).filter((c) => c.on);
-  // only gear the class of one of your ticked characters can wear (any level: a flip can be above it); never NX, never items nobody can get
-  const charOk = (i) => !actChars.length || actChars.some((c) => classOk(i, c));
+  // only gear one of your ticked characters can wear: its class (or all classes) and up to its level; never NX, never items nobody can get
+  const charOk = (i) => !actChars.length || actChars.some((c) => canWear(i, c));
   const pass = (i) => charOk(i) && (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) &&(S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && !unavailable(i) && genderOk(genderOf(i.game_id));
   const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
   const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || (unavailable(a) - unavailable(b)) || by(a, b) || a.name.localeCompare(b.name));
@@ -155,7 +155,7 @@ const tierBar = () => `<section class="tile-surface pad" id="tier-bar"><div clas
 const mainChar = () => (S.chars || []).find((c) => c.main) || (S.chars || [])[0] || null;
 const charsHtml = () => {
   const cs = S.chars || [], mc = mainChar();
-  return `<section class="tile-surface" id="chars-box" aria-labelledby="chars-h"><header class="tile__head"><h2 class="tile__title" id="chars-h">Your characters</h2><p class="tile__sub">Class, level, citizenship and crafting per character. Ways that scroll gear none of the ticked characters can wear are hidden (a plain flip stays); the character marked “prices” sets the NPC scroll prices.</p></header>
+  return `<section class="tile-surface" id="chars-box" aria-labelledby="chars-h"><header class="tile__head"><h2 class="tile__title" id="chars-h">Your characters</h2><p class="tile__sub">Class, level, citizenship and crafting per character. Only gear the ticked characters can wear (their class or all classes, up to their level) is shown, scanned and used for ways; the character marked “prices” sets the NPC scroll prices.</p></header>
     <div class="tile__body">
     <div class="filters">${cs.map((c) => `<span class="chip chip--char"><label><input type="checkbox" data-char-on="${c.id}"${c.on ? " checked" : ""}> <strong>${esc(c.name)}</strong> <span class="muted small">${esc(c.job)} Lv ${esc(c.level)}${c.citizen ? " · " + esc(c.citizen.town || "no town") + " · grade " + esc(c.citizen.grade ?? 0) + Object.entries(c.citizen.craft || {}).filter(([, v]) => v).map(([k, v]) => " · " + esc(k) + " " + esc(v)).join("") : ""}</span></label> <label class="small" title="Use this character's citizenship for NPC prices"><input type="radio" name="char-main" data-char-main="${c.id}"${mc && mc.id === c.id ? " checked" : ""}> prices</label> <button type="button" class="btn btn--ghost btn--sm" data-char-del="${c.id}" aria-label="Remove ${esc(c.name)}">×</button></span>`).join("") || '<span class="muted small">No characters yet.</span>'}</div>
     <div class="filters"><label class="field"><span class="field__label">Name</span><input id="ch-name" maxlength="24" placeholder="Skid"></label>
@@ -192,10 +192,11 @@ function computeWays() {
   const opt = hotOptions();
   let ways = hotWays(HOTSETS, opt);
   const funnel = ways.funnel || null;
-  // your characters: a way that scrolls gear none of your active characters can wear is hidden (a plain flip stays: it needs no wearing)
+  ways = ways.filter((w) => w.kind !== "flip"); ways.funnel = funnel;   /* plain flips (buy and resell, no scrolling) belong to the Market app */
+  // your characters: a way that scrolls gear none of your active characters can wear (class and level) is hidden
   const act = (S.chars || []).filter((c) => c.on);
   HOTHIDDEN = 0;
-  if (act.length && !S.showAllWays) { const keep = ways.filter((w) => w.kind === "flip" || act.some((c) => canWear(w.item, c))); HOTHIDDEN = ways.length - keep.length; keep.funnel = funnel; ways = keep; }
+  if (act.length && !S.showAllWays) { const keep = ways.filter((w) => act.some((c) => canWear(w.item, c))); HOTHIDDEN = ways.length - keep.length; keep.funnel = funnel; ways = keep; }
   HOTFUNNEL = funnel;
   { // kind of way and order, chosen above the list
     const tier = S.hotTier || "all", srt = S.hotSort || "profit";
@@ -242,7 +243,6 @@ const riskChips = (r) => {
     <span class="badge badge--muted" title="Worst and best ending, counting the purchase and every scroll">worst ${meso(x.worst)} · best ${meso(x.best)}</span>
     ${r.robust != null ? `<span class="badge badge--${r.robust > 0 ? "good" : "bad"}" title="The same way valued on the 6 hour, 24 hour and all-listings price lists: the worst of them is the profit to trust">trust ${meso(r.robust)}</span>` : ""}
     ${r.units ? `<span class="badge badge--muted" title="Half-Kelly: how many to buy so your pile grows fastest, with the capital cap you set">buy up to ${r.units}</span>` : ""}
-    ${r.kind === "flip" ? '<span class="badge badge--muted" title="Just resell it: no scrolling">flip</span>' : ""}
     ${r.pAvail != null ? `<span class="badge badge--${r.pAvail >= 0.85 ? "good" : r.pAvail >= 0.65 ? "info" : "warn"}" title="Chance this listing is still there when you arrive (${S.reactionMin ?? 30} min): older listings last longer, a bargain goes faster. Measured from the hub's repeated scans.">still there ~${pct(r.pAvail, 0)}</span>` : ""}
     ${r.robustValues?.stress != null ? `<span class="badge badge--${r.robustValues.stress > 0 ? "good" : "warn"}" title="If sales pay only ${pct(r.stress, 0)} of the asked price (what the hub's sales show), the average profit is this. Gear sells at the cheap end of its state, so this is the number to be careful with.">at ${pct(r.stress, 0)} of asks: ${meso(r.robustValues.stress)}</span>` : ""}
     ${r.sellDays != null ? `<span class="badge badge--muted" title="${r.perDay ? "About " + Math.round(r.perDay) + " of these sell a day. " : ""}A price at this share of the asks waits about this long. Profit per day tied up: ${r.roiPerDay != null ? pct(r.roiPerDay, 1) : "?"}">~${r.sellDays < 1 ? Math.round(r.sellDays * 24) + " h" : r.sellDays.toFixed(1) + " d"} to sell</span>` : ""}
@@ -309,7 +309,7 @@ async function renderPicker() {
     ${catTabs()}
     <div class="pick-tools">
       <label class="field"><span class="field__label">Search</span><input id="p-q" type="search" placeholder="name…" value="${esc(S.q || "")}"></label>
-      <span class="small muted" title="Set under Your characters">Showing gear for: ${esc((S.chars || []).filter((c) => c.on).map((c) => `${c.name} (${c.job})`).join(", ") || "every class (add a character to narrow it)")}</span>
+      <span class="small muted" title="Set under Your characters">Showing gear for: ${esc((S.chars || []).filter((c) => c.on).map((c) => `${c.name} (${c.job}, up to level ${c.level})`).join(", ") || "every class (add a character to narrow it)")}</span>
       ${genderSelect("p-gender")}
       <label class="field"><span class="field__label">Class</span><select id="p-job">${[["all", "All classes"], ["Warrior", "Warrior"], ["Mage", "Mage"], ["Bowman", "Bowman"], ["Thief", "Thief"]].map(([k, l]) => `<option value="${k}"${S.job === k ? " selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><span class="field__label">Level from</span><input id="p-lv1" type="number" min="0" max="200" value="${S.lvMin || ""}" placeholder="0"></label>
@@ -355,7 +355,7 @@ function bindPicker() {
     if (fav) { const id = fav.dataset.fav; S.favs[id] ? delete S.favs[id] : (S.favs[id] = true); save(); await renderPicker(); return; }
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); S.unread = null; save(); await refresh(); return; }
-    if (e.target.id === "scan-item" && !visibleItems(S.cat === "Fav" ? "Fav" : S.cat).shown.concat(visibleItems(S.cat).hidden).some((i) => i.id === S.itemId)) { const m = $("#scan-msg"); if (m) m.textContent = "This item is not for your characters' class, is NX or cannot be had: not scanned."; return; }
+    if (e.target.id === "scan-item" && !visibleItems(S.cat === "Fav" ? "Fav" : S.cat).shown.concat(visibleItems(S.cat).hidden).some((i) => i.id === S.itemId)) { const m = $("#scan-msg"); if (m) m.textContent = "This item is not for your characters' class or level, is NX or cannot be had: not scanned."; return; }
     if (e.target.id === "scan-item") return scan([S.itemId, ...scrollIdsFor(SLOT_OF[DATA?.item?.site_sub] ? DATA.item.site_sub : S.cat)], "this item and its scrolls");
     if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
     if (e.target.id === "scan-cat") return scan([...new Set([...visibleItems(S.cat).shown.map((i) => i.id), ...scrollIdsFor(S.cat)])], `the shown ${S.cat} and their scrolls`);
@@ -659,7 +659,7 @@ function renderLab() {
   $("#opt-s").addEventListener("change", drawOpt); $("#opt-g").addEventListener("change", drawOpt); drawOpt();
 
   // clean stat variants (below average, base, above average): buy which one, scroll it, resell; every first-slot choice priced
-  host.insertAdjacentHTML("beforeend", tile("Clean variants: buy, scroll, flip", `<div id="variants-out"></div>`));
+  host.insertAdjacentHTML("beforeend", tile("Clean variants: buy and scroll", `<div id="variants-out"></div>`));
   mountVariantPanel($("#variants-out"), { itemId: S.itemId, target: Number(S.target) || null, scrolls: usable(SCROLLS || []), stats: [S.stat === "critDmg" ? "critDamage" : S.stat] });
   // background data, collapsed
   host.insertAdjacentHTML("beforeend", `<section class="tile-surface" id="lab-filters"><header class="tile__head"><h2 class="tile__title">Market states and filters</h2><p class="tile__sub">Resale, risk, capital and which listings count as real, for every item below</p></header><div class="tile__body">${assumptionsHtml()}</div></section><details class="more tile-surface pad" open><summary>Market states (price of every slots × stat)</summary><div id="cells"></div></details><details class="more tile-surface pad" open><summary>Scrolls & rules for ${esc(STAT_LABEL[S.stat] || S.stat)}</summary><div id="sc-table"></div></details>`);
