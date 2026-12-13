@@ -10,7 +10,7 @@ import { settings as engineSettings } from "/formulas/scroll/engine.mjs";
 import { npcPricesFor, getCitizen, setCitizen, bindCitizenBox } from "/formulas/npc.mjs";
 import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
-import { hub, hubUrl, hubEquip, getNewData, hubPost } from "/shared/js/hub.mjs";
+import { hub, hubUrl, hubEquip, getNewData, hubPost, hubGameScrolls, GAME_SOURCE } from "/shared/js/hub.mjs";
 import { EYE_OPEN_VIEW, eyeView } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
 import { fmt, meso, pct, ago, ageClass, bindSort } from "/shared/js/bento.mjs";
@@ -32,7 +32,7 @@ import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { getGender, setGender, genderOf, genderOk, genderSelect } from "/shared/js/gender.mjs";
 import { stepsView, merchSummary, routeSummary, planView } from "./steps.mjs";
 import { freshOnly, preferFresh, isFresh } from "/shared/js/fresh-listings.mjs";
-import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY } from "/shared/js/scrolls-catalog.mjs";
+import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY, gameScrollFacts } from "/shared/js/scrolls-catalog.mjs";
 const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -77,6 +77,8 @@ async function loadItem() {
   if (!S.stat || !stats.includes(S.stat)) S.stat = (KB?.scroll_stats?.[slot] || [])[0] || stats[0] || "watk";
   BASE = {}; // the hub keys item data by a simplified name (hyphens and case dropped), so take the one entry that came back
   try { const st = await hub(`/api/item-stats?names=${encodeURIComponent(DATA.item.name)}`, { ttl: 20000 }); const o = st.stats?.[DATA.item.name] || Object.values(st.stats || {})[0] || {}; BASE = Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x?.value])); if (BASE.slots) S.maxSlots = BASE.slots; } catch { /* optional */ }
+  // upgrade slots of a clean copy: the game client knows them exactly
+  if (DATA.item?.game_id) { try { const g = await hub(`/api/game/items/${Number(DATA.item.game_id)}`, { ttl: 600000 }); if (Number.isFinite(g.slots) && g.slots > 0) { S.maxSlots = g.slots; BASE.slots = g.slots; } } catch { /* not in the client */ } }
   await ensureScrollMarket();
   SCROLLS = scrollSet({ slot, stat: S.stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL });
   recompute();
@@ -728,11 +730,13 @@ async function main() {
   window.__appLoading = true;
   // the page order changed (settings first, then rules, item, routes): start once from the new order instead of an old saved one
   try { if (localStorage.getItem("scroll-lab.order") !== "2") { localStorage.removeItem("bento.scroll-lab.lab"); localStorage.setItem("scroll-lab.order", "2"); } } catch { /* private mode */ }
-  await initShell({ appId: "scroll-lab", arrange: [{ at: "#view-lab", flatten: ["#chars-top", "#lab-settings", "#picker", "#lab"], block: ".tile-surface, #compare-box, #history-box" }],   /* one grid: every section of the page moves on its own */ liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
+  await initShell({ appId: "scroll-lab", arrange: [{ at: "#view-lab", flatten: ["#chars-top", "#lab-settings", "#picker", "#lab"], block: ".tile-surface, #compare-box, #history-box" }],   /* one grid: every section of the page moves on its own */ liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }, { ...GAME_SOURCE, used: "Scroll success, destroy chance and stats; equip upgrade slots. " + GAME_SOURCE.used }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
   try { const u = await (await fetch("/api/scroll-usage")).json(); USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); } catch { /* hub off */ }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
+  // the game client: every scroll's success, destroy chance and stats (over the henesys.gg facts)
+  try { FACTS = gameScrollFacts(await hubGameScrolls(), FACTS); } catch { /* hub without game data */ }
   loading.step("Reading scanned items", 0.5);
   try { const n = await hub("/api/npc-shops", { ttl: 600000 }); NPCSHOPS = n.shops || []; NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); } catch { /* no NPC shop data yet */ }
   try { await refreshScanned(); } catch (e) { status("The hub is off: " + e.message); return; }
