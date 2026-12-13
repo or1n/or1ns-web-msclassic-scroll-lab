@@ -46,7 +46,7 @@ let pushTimer = null;
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { fetch("http://127.0.0.1:8770/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "labState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
+  pushTimer = setTimeout(() => { fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "labState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
 };
 const sorts = { merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
 const status = (t) => { $("#status").textContent = t; };
@@ -731,7 +731,7 @@ async function main() {
   await initShell({ appId: "scroll-lab", arrange: [{ at: "#view-lab", flatten: ["#chars-top", "#lab-settings", "#picker", "#lab"], block: ".tile-surface, #compare-box, #history-box" }],   /* one grid: every section of the page moves on its own */ liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }] } });
   try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
   if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
-  try { const u = await (await fetch("http://127.0.0.1:8770/api/scroll-usage")).json(); USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); } catch { /* hub off */ }
+  try { const u = await (await fetch("/api/scroll-usage")).json(); USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); } catch { /* hub off */ }
   try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
   loading.step("Reading scanned items", 0.5);
   try { const n = await hub("/api/npc-shops", { ttl: 600000 }); NPCSHOPS = n.shops || []; NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); } catch { /* no NPC shop data yet */ }
