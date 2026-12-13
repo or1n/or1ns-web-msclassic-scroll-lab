@@ -5,12 +5,13 @@
 // start again), the margin against what that state sells for, plain flips (cheapest ask against the typical ask), and the ways
 // Scroll Lab's Hot list finds in its three views. Then the scroll prices on every price list and what a point of W.ATK costs.
 import { writeFileSync } from "node:fs";
+import { suiteOrigin } from "../../../../shared/node/suites.mjs";
 import { buildMarket, strictMarket, cleanListings, withStat, withinMinutes, buildCost, routeTable, startsFromListings, quantile } from "../../hub/formulas/scroll/engine.mjs";
 import { hotWays } from "../../hub/formulas/scroll/hot.mjs";
 import * as MODEL from "../../hub/formulas/market-model.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf("--" + k); return i > 0 ? process.argv[i + 1] : d; };
-const HUB = arg("hub", "http://127.0.0.1:8770"), LEVELS = arg("levels", "40,50").split(",").map(Number), ASOF = arg("asof", "scan"), OUT = arg("out", null), FEE = Number(arg("fee", 3)) / 100;
+const HUB = arg("hub", suiteOrigin("msclassic")), LEVELS = arg("levels", "40,50").split(",").map(Number), ASOF = arg("asof", "scan"), OUT = arg("out", null), FEE = Number(arg("fee", 3)) / 100;
 const j = async (p) => (await fetch(HUB + p)).json();
 const m = (n) => (n == null || !Number.isFinite(n) ? "-" : (n < 0 ? "-" : "") + (Math.abs(n) >= 1e6 ? (Math.abs(n) / 1e6).toFixed(2) + "M" : Math.abs(n) >= 1e3 ? Math.round(Math.abs(n) / 1e3) + "K" : String(Math.round(Math.abs(n)))));
 const pc = (x) => (x == null || !Number.isFinite(x) ? "-" : Math.round(x * 100) + "%");
