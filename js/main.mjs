@@ -35,6 +35,7 @@ import { freshOnly, preferFresh, isFresh } from "/shared/js/fresh-listings.mjs";
 import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY, gameScrollFacts } from "/shared/js/scrolls-catalog.mjs";
 const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
 
+/** @param {string} s @param {ParentNode} [r] @returns {any} */
 const $ = (s, r = document) => r.querySelector(s);
 const KEY = "scroll-lab.v2";
 const S = Object.assign({
@@ -185,17 +186,17 @@ function renderChars() {
 }
 const again = async () => { renderChars(); if (S.cat !== "Hot") return; if (HOTSETS.length) HOT = computeWays(); await renderHot(); };   // the characters changed: work the ways out again from the data already read
 document.addEventListener("click", (e) => {
-  const tb = e.target.closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
-  const ce = e.target.closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
-  if (e.target.closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true, main: !(S.chars || []).length, citizen: getCitizen() }]; save(); again(); return; }
-  const d = e.target.closest("[data-char-del]"); if (d) { e.preventDefault(); S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); }
+  const tb = /** @type {any} */ (e.target).closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
+  const ce = /** @type {any} */ (e.target).closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
+  if (/** @type {any} */ (e.target).closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true, main: !(S.chars || []).length, citizen: getCitizen() }]; save(); again(); return; }
+  const d = /** @type {any} */ (e.target).closest("[data-char-del]"); if (d) { e.preventDefault(); S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); }
 });
 document.addEventListener("change", (e) => {
-  const mm = e.target.closest?.("[data-char-main]"); if (mm) { for (const c of S.chars || []) c.main = c.id === mm.dataset.charMain; const mc = mainChar(); if (mc?.citizen) setCitizen(mc.citizen); else if (mc) mc.citizen = getCitizen(); save(); NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); renderChars(); refresh(); return; }
-  const t = e.target.closest?.("[data-char-on]"); if (t) { const c = (S.chars || []).find((x) => x.id === t.dataset.charOn); if (c) { c.on = t.checked; save(); again(); } return; }
-  if (e.target.id === "hot-sort") { S.hotSort = e.target.value; save(); again(); return; }
-  if (e.target.id === "p-charonly") { S.charOnly = e.target.checked; save(); renderPicker(); return; }
-  if (e.target.id === "ch-all") { S.showAllWays = e.target.checked; save(); again(); }
+  const mm = /** @type {any} */ (e.target).closest?.("[data-char-main]"); if (mm) { for (const c of S.chars || []) c.main = c.id === mm.dataset.charMain; const mc = mainChar(); if (mc?.citizen) setCitizen(mc.citizen); else if (mc) mc.citizen = getCitizen(); save(); NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); renderChars(); refresh(); return; }
+  const t = /** @type {any} */ (e.target).closest?.("[data-char-on]"); if (t) { const c = (S.chars || []).find((x) => x.id === t.dataset.charOn); if (c) { c.on = t.checked; save(); again(); } return; }
+  if (/** @type {any} */ (e.target).id === "hot-sort") { S.hotSort = /** @type {any} */ (e.target).value; save(); again(); return; }
+  if (/** @type {any} */ (e.target).id === "p-charonly") { S.charOnly = /** @type {any} */ (e.target).checked; save(); renderPicker(); return; }
+  if (/** @type {any} */ (e.target).id === "ch-all") { S.showAllWays = /** @type {any} */ (e.target).checked; save(); again(); }
 });   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
 const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
 function computeWays() {
@@ -343,17 +344,17 @@ function bindPicker() {
   if (pickerBound) return; pickerBound = true;
   const root = $("#picker");
   root.addEventListener("change", async (e) => {
-    const id = e.target.id;
+    const id = /** @type {any} */ (e.target).id;
     if (id !== "hot-minp" && id !== "hot-minroi" && id !== "hot-react") return;
-    const v = Number(e.target.value); if (!(v > 0)) return;
+    const v = Number(/** @type {any} */ (e.target).value); if (!(v > 0)) return;
     if (id === "hot-minp") S.minP = v; else if (id === "hot-react") S.reactionMin = v; else S.minRoi = v;
     save(); HOT = computeWays(); await renderHot();
   });
   root.addEventListener("click", async (e) => {
-    const cat = e.target.closest("[data-cat]"), fav = e.target.closest("[data-fav]"), eye = e.target.closest("[data-eye]"), pick = e.target.closest(".pick");
-    const hot = e.target.closest("[data-hot]"), hotLab = e.target.closest("[data-hot-lab]"), hotMode = e.target.closest("[data-hot-mode]");
+    const cat = /** @type {any} */ (e.target).closest("[data-cat]"), fav = /** @type {any} */ (e.target).closest("[data-fav]"), eye = /** @type {any} */ (e.target).closest("[data-eye]"), pick = /** @type {any} */ (e.target).closest(".pick");
+    const hot = /** @type {any} */ (e.target).closest("[data-hot]"), hotLab = /** @type {any} */ (e.target).closest("[data-hot-lab]"), hotMode = /** @type {any} */ (e.target).closest("[data-hot-mode]");
     if (hotMode) { S.hotMode = hotMode.dataset.hotMode; save(); HOT = computeWays(); await renderHot(); return; }
-    if (e.target.closest("[data-hot-close]")) { HOTOPEN = -1; fresh("", $("#hot-detail")); $("#hot-body")?.querySelectorAll(".hot-card.is-on").forEach((x) => x.classList.remove("is-on")); return; }
+    if (/** @type {any} */ (e.target).closest("[data-hot-close]")) { HOTOPEN = -1; fresh("", $("#hot-detail")); $("#hot-body")?.querySelectorAll(".hot-card.is-on").forEach((x) => x.classList.remove("is-on")); return; }
     if (hotLab && HOT) { const r = HOT[Number(hotLab.dataset.hotLab)]; if (r) { S.cat = r.item.category; S.itemId = r.item.id; S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; S.unread = null; save(); await refresh(); $("#lab")?.scrollIntoView({ behavior: "smooth" }); } return; }
     if (hot && HOT) {
       HOTOPEN = Number(hot.dataset.hot); const r = HOT[HOTOPEN];
@@ -365,16 +366,16 @@ function bindPicker() {
     if (fav) { const id = fav.dataset.fav; S.favs[id] ? delete S.favs[id] : (S.favs[id] = true); save(); await renderPicker(); return; }
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); save(); await renderPicker(); return; }
     if (pick) { S.itemId = Number(pick.dataset.id); S.unread = null; save(); await refresh(); return; }
-    if (e.target.id === "scan-item" && !visibleItems(S.cat === "Fav" ? "Fav" : S.cat).shown.concat(visibleItems(S.cat).hidden).some((i) => i.id === S.itemId)) { const m = $("#scan-msg"); if (m) m.textContent = "This item is not for your characters' class or level, is NX or cannot be had: not scanned."; return; }
-    if (e.target.id === "scan-item") return scan([S.itemId, ...scrollIdsFor(SLOT_OF[DATA?.item?.site_sub] ? DATA.item.site_sub : S.cat)], "this item and its scrolls");
-    if (e.target.id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
-    if (e.target.id === "scan-cat") return scan([...new Set([...visibleItems(S.cat).shown.map((i) => i.id), ...scrollIdsFor(S.cat)])], `the shown ${S.cat} and their scrolls`);
-    if (e.target.id === "scan-all") return scan(await allShownIds(), "everything not hidden, with its scrolls");
+    if (/** @type {any} */ (e.target).id === "scan-item" && !visibleItems(S.cat === "Fav" ? "Fav" : S.cat).shown.concat(visibleItems(S.cat).hidden).some((i) => i.id === S.itemId)) { const m = $("#scan-msg"); if (m) m.textContent = "This item is not for your characters' class or level, is NX or cannot be had: not scanned."; return; }
+    if (/** @type {any} */ (e.target).id === "scan-item") return scan([S.itemId, ...scrollIdsFor(SLOT_OF[DATA?.item?.site_sub] ? DATA.item.site_sub : S.cat)], "this item and its scrolls");
+    if (/** @type {any} */ (e.target).id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
+    if (/** @type {any} */ (e.target).id === "scan-cat") return scan([...new Set([...visibleItems(S.cat).shown.map((i) => i.id), ...scrollIdsFor(S.cat)])], `the shown ${S.cat} and their scrolls`);
+    if (/** @type {any} */ (e.target).id === "scan-all") return scan(await allShownIds(), "everything not hidden, with its scrolls");
   });
   root.addEventListener("change", async (e) => {
-    const id = e.target.id;
-    if (id === "p-gender") setGender(e.target.value); else if (id === "p-job") S.job = e.target.value; else if (id === "p-lv1") S.lvMin = Number(e.target.value) || 0; else if (id === "p-lv2") S.lvMax = Number(e.target.value) || 0;
-    else if (id === "p-scanh") S.scanHours = Number(e.target.value); else if (id === "p-q") S.q = e.target.value; else if (id === "p-sort") S.sort = e.target.value; else return;
+    const id = /** @type {any} */ (e.target).id;
+    if (id === "p-gender") setGender(/** @type {any} */ (e.target).value); else if (id === "p-job") S.job = /** @type {any} */ (e.target).value; else if (id === "p-lv1") S.lvMin = Number(/** @type {any} */ (e.target).value) || 0; else if (id === "p-lv2") S.lvMax = Number(/** @type {any} */ (e.target).value) || 0;
+    else if (id === "p-scanh") S.scanHours = Number(/** @type {any} */ (e.target).value); else if (id === "p-q") S.q = /** @type {any} */ (e.target).value; else if (id === "p-sort") S.sort = /** @type {any} */ (e.target).value; else return;
     save(); await renderPicker();
   });
 }
@@ -529,8 +530,8 @@ function arrangeLab() {
     if (mates.length > 1) addFirst(lab, html`<section id="item-group" class="tile-surface pad"><div class="tile__head"><h3 class="tile__title">Item group: every ${it.site_sub || "item"} at level ${it.level ?? "?"}</h3></div><div class="cluster">${mates.map((m) => html`<button type="button" class="btn btn--sm" data-group-item="${m.id}" aria-pressed="${m.id === it.id}">${m.name} <span class="muted small">${m.listing_count}</span></button>`)}</div></section>`);
   }
 }
-{ const lab = document.getElementById("lab"); if (lab) { let t = 0; new MutationObserver(() => { arrangeLab(); clearTimeout(t); t = setTimeout(arrangeLab, 600); }).observe(lab, { childList: true, subtree: true }); arrangeLab(); } }
-document.addEventListener("click", async (e) => { const b = e.target.closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save();
+{ const lab = document.getElementById("lab"); if (lab) { let t = 0; new MutationObserver(() => { arrangeLab(); clearTimeout(t); t = /** @type {any} */ (setTimeout)(arrangeLab, 600); }).observe(lab, { childList: true, subtree: true }); arrangeLab(); } }
+document.addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save();
   // only the item's own blocks change: the characters, filters and picker above stay as they are (no full redraw, no jump)
   document.querySelectorAll("[data-group-item]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
   const pin = document.documentElement.scrollTop; await loadItem(); renderLab(); mountBar(); document.documentElement.scrollTop = pin;
@@ -586,10 +587,10 @@ function renderLab() {
     { key: "capital", label: "Mesos tied up per try", num: true, cell: (r) => (r.capital == null ? "—" : meso(r.capital)) },
     { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? html`<span class="neg" title=${`Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat`}>${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }), $("#ladder"));
   drawLadder(); bindSort($("#ladder"), sorts.ladder, drawLadder);
-  $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(e.target.value) || 5)); save(); keepPlace(() => renderLab(), e.target); });
-  $("#b-target").addEventListener("change", (e) => { S.target = Number(e.target.value); save(); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
-  $("#b-unread")?.addEventListener("change", (e) => { S.unread = e.target.value === "" ? null : Number(e.target.value); save(); recompute(); keepPlace(() => renderLab(), e.target); });
-  $("#b-stat").addEventListener("change", async (e) => { S.stat = e.target.value; S.target = null; S.unread = null; save(); await keepPlace(refreshNow, e.target); });
+  $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(/** @type {any} */ (e.target).value) || 5)); save(); keepPlace(() => renderLab(), e.target); });
+  $("#b-target").addEventListener("change", (e) => { S.target = Number(/** @type {any} */ (e.target).value); save(); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
+  $("#b-unread")?.addEventListener("change", (e) => { S.unread = /** @type {any} */ (e.target).value === "" ? null : Number(/** @type {any} */ (e.target).value); save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  $("#b-stat").addEventListener("change", async (e) => { S.stat = /** @type {any} */ (e.target).value; S.target = null; S.unread = null; save(); await keepPlace(refreshNow, e.target); });
 
   // merching: cards for the best listings, the full table underneath
   const clean = listings().filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
@@ -632,11 +633,11 @@ function renderLab() {
   ], rows, sort: sorts.merch }), $("#merch-table"));
   drawM(); bindSort($("#merch-table"), sorts.merch, drawM);
   host.onclick = async (e) => {
-    const plan = e.target.closest("[data-plan]"), gone = e.target.closest("[data-gone]");
+    const plan = /** @type {any} */ (e.target).closest("[data-plan]"), gone = /** @type {any} */ (e.target).closest("[data-gone]");
     if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) { const tb = policyTable({ s: r.s, g: r.g, scrolls: sc, market: strict, unit, destroy: S.destroy / 100, price: r.price }); const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; fresh(tileView(`Plan for the ${meso(r.price)} listing`, planView({ summary: merchSummary(tb, { price: r.price, stat: nm }), tree: stepsView(tb, { state: nm }) }), { sub: `${(nm(r.s, r.g))}.` }), $("#merch-plan")); } }
     if (gone) { const r = rows[Number(gone.dataset.gone)]; if (r?.sig) { await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: r.sig, price: r.price, reason: "unavailable", detail: { shop: r.shop, channel: r.channel, room: r.room, state: stateLabel(r.s, r.g) } }); await refresh(); } }
   };
-  $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(e.target.value) || 60)); S.ageUnit = "min"; save(); keepPlace(() => renderLab(), e.target); });
+  $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(/** @type {any} */ (e.target).value) || 60)); S.ageUnit = "min"; save(); keepPlace(() => renderLab(), e.target); });
 
   // every choice at one state, side by side: nothing is ruled out in advance
   addTo(host, tileView("Every option at one state", html`<p class="small muted">Pick slots left and the gain so far: the value of selling as it is and of each scroll once (then playing on the best way), from the market and scroll prices above. The best row is what the plan does.</p>
@@ -683,8 +684,8 @@ function assumptionsHtml() {
     <p class="small muted">${CLEAN.removed.length ? `${CLEAN.removed.length} listing(s) hidden as mistakes: ${CLEAN.removed.slice(0, 4).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${CLEAN.removed.length > 4 ? ", …" : ""}.` : "No listing was hidden as a mistake."}</p>`;
 }
 function bindAssumptions() {
-  const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(e.target.value) || 0; save(); recompute(); keepPlace(() => renderLab(), e.target); });
-  $("#f-basis").addEventListener("change", (e) => { S.sellBasis = e.target.value; save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(/** @type {any} */ (e.target).value) || 0; save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  $("#f-basis").addEventListener("change", (e) => { S.sellBasis = /** @type {any} */ (e.target).value; save(); recompute(); keepPlace(() => renderLab(), e.target); });
   num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
 function renderScrollRules() {
@@ -702,7 +703,7 @@ function renderScrollRules() {
     ], rows, sort: sorts.scrolls, empty: "No scrolls for this slot and stat." })}`, $("#sc-table"));
   };
   draw(); bindSort($("#sc-table"), sorts.scrolls, draw);
-  $("#sc-table").addEventListener("change", (e) => { const i = e.target.closest(".sc-in-disabled"); if (!i) return; const o = (S.custom[i.dataset.id] = S.custom[i.dataset.id] || {}); o[i.dataset.f] = i.value === "" ? null : Number(i.value); save(); refresh(); });
+  $("#sc-table").addEventListener("change", (e) => { const i = /** @type {any} */ (e.target).closest(".sc-in-disabled"); if (!i) return; const o = (S.custom[i.dataset.id] = S.custom[i.dataset.id] || {}); o[i.dataset.f] = i.value === "" ? null : Number(i.value); save(); refresh(); });
 }
 
 // ---------- data tab ----------
@@ -721,13 +722,13 @@ function mountBar() {
     load: async () => { const d = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 }); return { capturedAt: d.scan?.captured_at, count: d.listings?.length, unit: "listings", window: d.scan?.window_label ? "listings of the last " + d.scan.window_label : "" }; }, getLabel: "Get new listings", onUpdated: () => refresh() });
 }
 function switchView(v) {
-  document.querySelectorAll(".tab").forEach((t) => { const on = t.dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
+  document.querySelectorAll(".tab").forEach((t) => { const on = /** @type {any} */ (t).dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });
   document.querySelectorAll(".view").forEach((s) => s.classList.toggle("is-active", s.id === "view-" + v));
   try { history.replaceState(null, "", "#" + v); } catch { /* ignore */ }
 }
 
 async function main() {
-  window.__appLoading = true;
+  /** @type {any} */ (window).__appLoading = true;
   // the page order changed (settings first, then rules, item, routes): start once from the new order instead of an old saved one
   try { if (localStorage.getItem("scroll-lab.order") !== "2") { localStorage.removeItem("bento.scroll-lab.lab"); localStorage.setItem("scroll-lab.order", "2"); } } catch { /* private mode */ }
   await initShell({ appId: "scroll-lab", arrange: [{ at: "#view-lab", flatten: ["#chars-top", "#lab-settings", "#picker", "#lab"], block: ".tile-surface, #compare-box, #history-box" }],   /* one grid: every section of the page moves on its own */ liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }, { ...GAME_SOURCE, used: "Scroll success, destroy chance and stats; equip upgrade slots. " + GAME_SOURCE.used }] } });
@@ -743,7 +744,7 @@ async function main() {
   const q = new URLSearchParams(location.search);
   if (q.get("item")) S.itemId = Number(q.get("item"));
   if (q.get("stat")) S.stat = q.get("stat");
-  $("#tabs")?.addEventListener("click", (e) => { const b = e.target.closest(".tab"); if (b) switchView(b.dataset.view); });
+  $("#tabs")?.addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest(".tab"); if (b) switchView(b.dataset.view); });
   bindPicker();
   loading.step("Working out the routes", 0.8);
   await refresh();
