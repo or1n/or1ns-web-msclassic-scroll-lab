@@ -12,6 +12,67 @@ MapleStory and all its art, sprites, icons and game data are by Nexon (originall
 Open source, and no credit is taken for any dataset. Only what the game client does not hold comes from players' sites, which belong to their makers: prices, price history, sold lists, player-gathered drops and formulas from [cozy.markets](https://cozy.markets/), [meso.watch](https://meso.watch/), [meowdb](https://meowdb.com/msclassic), [ClassicRank](https://classicrank.com/), [g2g.com](https://www.g2g.com/) and [henesys.gg](https://henesys.gg/) (a guide used in the Sin workbook). Thank you.
 <!-- credits:end -->
 
+Buy, scroll and resell maths for MapleStory Classic gear: what a scroll route costs, how likely it is to land, and which listings are worth buying.
+
+![Scroll Lab](docs/screenshots/01-hero.webp)
+
+## Features
+
+### Pick gear, filter by class and level
+
+![Pick gear, filter by class and level](docs/screenshots/01-hero.webp)
+
+Choose an item type, class and level range, then an item, with listings from the market.
+
+### What the market sells
+
+![What the market sells](docs/screenshots/02-market-overview.webp)
+
+Clean items by W.ATK with counts and prices, and the scrolls and their success rules.
+
+### The cheapest route
+
+![The cheapest route](docs/screenshots/03-scroll-route.webp)
+
+Expected net cost, buy-finished against scroll-it-yourself, and a step-by-step plan with the chance at every step.
+
+### Market states and merching
+
+![Market states and merching](docs/screenshots/04-states-and-merching.webp)
+
+The price of every slots-and-stat state and which listings give a positive expected profit.
+
+### Light theme
+
+![Light theme](docs/screenshots/05-light-theme.webp)
+
+Same page in the light theme.
+
+## How it is built
+
+- **Stack**: vanilla JavaScript drawn with lit-html, the shared design system, and the MSClassic hub (Node 26, built-ins only, `node:sqlite`) for data and maths.
+- **Data flow**: the extension and the game extract feed the hub; the app only asks and draws.
+
+```mermaid
+flowchart LR
+  X[Chrome extension] -->|captures| H[(Hub: node:sqlite)]
+  G[Game extract] --> H
+  H -->|memoised JSON, ETag| A[Scroll Lab]
+  A -->|lit-html + shared design| U[You]
+```
+
+- **Security**: answers only on this PC and to its own pages; the shared guard adds rate limits and blocking, a strict Content-Security-Policy with Trusted Types (pages draw only through lit-html), and no secrets in code. Personal data stays in the user's data folder and is never committed.
+- **Caching and speed**: app files are fingerprinted (`?v=`) and cached for a year, pages revalidate with ETag and answer 304; responses are gzip/brotli compressed; the hub memoises heavy endpoints.
+- **Testing**: unit tests sit next to the code; `node scripts/check.mjs` runs tests, types, lint, raw-HTML, secret and docs checks.
+- **Performance (measured)**: ready in about 100 ms (measured).
+
+## How it works with the rest
+
+- **Hub** (`msclassic/apps/hub`, port 8770): owns the database, the API and all game maths. Scroll Lab only asks for field groups, paged and capped, and draws the answers.
+- **Chrome extension** (`msclassic-market`): reads market pages in the user's own browser and posts what it saw to the hub; the apps then show the fresh data.
+- **Shared** (`shared/`): one design system (tokens, tables, charts, steppers, loader, menu), the lit-html view helper and the server guard, imported by path so every app changes together.
+
+
 > Buy, scroll and resell maths for gear: which listing to buy, which scrolls to use, and what it sells for, with the real market and NPC shop prices.
 
 Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns-web-msclassic-scroll-lab` · app
