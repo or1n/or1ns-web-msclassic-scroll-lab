@@ -1,6 +1,7 @@
 // Scroll Lab: pick an item, then on ONE page see the cheapest route to a target stat (with every scroll step drawn per
 // slot), what each listing is worth if you buy and scroll it (merching), and the market behind both.
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
+import { keepPosition } from "/shared/js/keep-position.mjs";
 import { keepPlace } from "/shared/js/keep-place.mjs";
 import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { initShell, loading } from "/shared/js/shell.mjs";
@@ -540,10 +541,11 @@ function arrangeLab() {
 document.addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save();
   // only the item's own blocks change: the characters, filters and picker above stay as they are (no full redraw, no jump)
   document.querySelectorAll("[data-group-item]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-  const pin = document.documentElement.scrollTop; await loadItem(); renderLab(); mountBar(); document.documentElement.scrollTop = pin;
+  await keepPosition(document.body, async () => { await loadItem(); renderLab(); mountBar(); }, { key: b.dataset.groupItem });
   status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`); });
 
-function renderLab() {
+function renderLab() { return keepPosition(document.body, renderLabNow); }
+function renderLabNow() {
   const host = $("#lab");
   const m = market(), unit = unitOf(), sc = active();
   const gs = m.cells.map((c) => c.g), top = gs.length ? Math.max(...gs) : 0, lo = gs.length ? Math.min(...gs) : 0;
