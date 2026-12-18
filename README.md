@@ -1,8 +1,42 @@
 # MSClassic Scroll Lab (or1ns-web-msclassic-scroll-lab)
 
+**Scrolling maths and resale value for MapleStory Classic items**
+
 <!-- shared:begin -->
 > **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
 <!-- shared:end -->
+
+<!-- showcase:begin -->
+
+[![Open repo](https://img.shields.io/badge/Open%20repo-or1ns--web--msclassic--scroll--lab-2ea043?style=for-the-badge&logo=github)](https://github.com/or1n/or1ns-web-msclassic-scroll-lab)
+
+**MSClassic:** Hub (Wiki) (public after history clean-up) · [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Scroll Lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · NX Portfolio (public after history clean-up) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)  
+**Personal:** [Planner](https://github.com/or1n/or1ns-web-personal-planner) · Resume Builder (public after history clean-up) · [Invoices](https://github.com/or1n/or1ns-web-personal-invoices) · [Expense Splitter](https://github.com/or1n/or1ns-web-personal-splitter) · [App Inventory](https://github.com/or1n/or1ns-web-personal-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)  
+**Monoframe:** [Monoframe site](https://github.com/or1n/or1ns-web-monoframe)  
+**Shared base:** Shared UI/UX library (public after history clean-up)
+
+**Theme.** The pixel-art MapleStory style, used only by the MapleStory Classic web apps, MWatch and the Chrome extension. It has a pixel loading bar with percent and time left.
+
+### How Scroll Lab works
+
+![How Scroll Lab works](docs/diagrams/how-it-works.svg)
+
+### Screenshots
+
+| Screenshot (planned) | File | What it shows |
+| --- | --- | --- |
+| 01-hero | `docs/screenshots/01-hero.png` | Buy, scroll, resell result |
+| 02-routes | `docs/screenshots/02-routes.png` | Scroll routes |
+| 99-light | `docs/screenshots/99-light.png` | Light theme |
+
+Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
+<!-- screenshot slot: uncomment when the files exist
+![01-hero.png](docs/screenshots/01-hero.png)
+![02-routes.png](docs/screenshots/02-routes.png)
+![99-light.png](docs/screenshots/99-light.png)
+-->
+
+<!-- showcase:end -->
 
 <!-- credits:begin -->
 ## Thanks and credits
