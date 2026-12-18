@@ -34,6 +34,7 @@ import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { getGender, setGender, genderOf, genderOk, genderSelect } from "/shared/js/gender.mjs";
 import { stepsView, merchSummary, routeSummary, planView } from "./steps.mjs";
 import { freshOnly, preferFresh, isFresh } from "/shared/js/fresh-listings.mjs";
+import { appPrefs } from "/shared/js/app-prefs.mjs";
 import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY, gameScrollFacts } from "/shared/js/scrolls-catalog.mjs";
 const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
 
@@ -45,11 +46,11 @@ const S = Object.assign({
   hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 30, lvMax: 60, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
-let pushTimer = null;
+const prefs = appPrefs({ app: "scroll-lab", readLocal: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
+addEventListener("pagehide", () => { prefs.flush(); });
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
-  clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => { fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: "labState", value: JSON.stringify(S) }) }).catch(() => {}); }, 700);
+  prefs.save(S);   // hub copy per profile, 700 ms after the last change
 };
 const sorts = { merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
 const status = (t) => { $("#status").textContent = t; };
@@ -746,16 +747,16 @@ async function main() {
   const track = (what, p) => { const j = p.then((v) => { load.step("Read " + what + " (" + (++got) + " of " + jobs.length + " requests)", got, jobs.length); return v; }); jobs.push(j); return j; };
   let got = 0;
   const pKb = track("knowledge", fetch("/data/knowledge/sin.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
-  const pPrefs = track("saved settings", localStorage.getItem(KEY) ? Promise.resolve(null) : fetch("/api/prefs?keys=labState").then((r) => r.json()).catch(() => null));
+  const pPrefs = track("saved settings", prefs.reconcile().catch(() => ({ source: "offline" })));
   const pFacts = track("scroll facts", fetch("/data/knowledge/scrolls.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
   const pGame = track("game scrolls", hubGameScrolls().catch(() => null));
   const pShops = track("NPC shops", hub("/api/npc-shops", { ttl: 600000 }).catch(() => null));
   const pScanned = track("scanned items", hub("/api/scanned-items?limit=5000", { ttl: 0 }).then((r) => ({ ok: r })).catch((e) => ({ err: e })));
   const pUsed = fetch("/api/scroll-usage").then((r) => r.json()).catch(() => null);
   load.step("Asking the hub (0 of " + jobs.length + " requests)", 0, jobs.length);
-  const [kb, prefs, facts, game, shops, scanned] = await Promise.all([pKb, pPrefs, pFacts, pGame, pShops, pScanned]);
+  const [kb, savedPrefs, facts, game, shops, scanned] = await Promise.all([pKb, pPrefs, pFacts, pGame, pShops, pScanned]);
   if (kb) KB = kb;
-  try { if (prefs?.prefs?.labState?.value) Object.assign(S, JSON.parse(prefs.prefs.labState.value)); } catch { /* bad saved state */ }
+  if (savedPrefs?.source === "hub" && savedPrefs.doc) Object.assign(S, savedPrefs.doc);   // the hub's copy was newer than this browser's
   if (facts?.scrolls) FACTS = Object.fromEntries(facts.scrolls.map((x) => [norm(x.name), x]));
   try { if (game) FACTS = gameScrollFacts(game, FACTS); } catch { /* hub without game data */ }
   loading.step("Reading scanned items", 0.5);
