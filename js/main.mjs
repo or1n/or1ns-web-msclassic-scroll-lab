@@ -3,7 +3,6 @@
 // Maths in ../lib/engine.mjs and ../lib/scrolls.mjs; data from the hub, which the Chrome extension fills from cozy.markets.
 import { keepPosition } from "/shared/js/keep-position.mjs";
 import { keepPlace } from "/shared/js/keep-place.mjs";
-import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { initShell, loading } from "/shared/js/shell.mjs";
 import { startLoad } from "/shared/js/loader.mjs";
 import { loadForecast, forecastView, FORECAST_TITLE } from "/shared/js/forecast.mjs";
@@ -46,7 +45,7 @@ const S = Object.assign({
   hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 30, lvMax: 60, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
 S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
-const prefs = appPrefs({ app: "scroll-lab", readLocal: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
+const prefs = appPrefs({ app: "scroll-lab", onStatus: (_s, t) => { try { status(t); } catch { /* page not ready */ } }, readLocal: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
 addEventListener("pagehide", () => { prefs.flush(); });
 const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
@@ -119,7 +118,7 @@ function scrollIdsFor(cat) {
   const ids = [];
   for (const c of cats) {
     const slot = SLOT_OF[c]; if (!slot) continue;
-    const stats = statsFor(slot).sort((a, b) => (b === S.stat) - (a === S.stat));
+    const stats = statsFor(slot).sort((a, b) => Number(b === S.stat) - Number(a === S.stat));
     for (const st of stats) for (const t of ["Lesser", "Intermediate", "Greater", "Chaos"]) { const fam = FAMILY_OF(slot, st); const nm = `${fam} Scroll: ${t}`, h = HUBSCROLLS.find((x) => norm(x.name) === norm(nm)); if (h) ids.push(h.id); else if (fam) MISSING_SCROLLS.add(nm); }
   }
   return [...new Set(ids)];
@@ -131,8 +130,8 @@ function visibleItems(cat) {
   // only gear one of your ticked characters can wear: its class (or all classes) and up to its level; never NX, never items nobody can get
   const charOk = (i) => !actChars.length || actChars.some((c) => canWear(i, c));
   const pass = (i) => charOk(i) && (!S.q || i.name.toLowerCase().includes(S.q.toLowerCase())) &&(S.job === "all" || i.job === "Any" || String(i.job || "").toLowerCase().includes(S.job.toLowerCase())) && (!(S.lvMin > 0) || (i.level ?? 0) >= S.lvMin) && (!(S.lvMax > 0) || (i.level ?? 0) <= S.lvMax) && !cosmetic(i) && !unavailable(i) && genderOk(genderOf(i.game_id));
-  const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => ITEMSCANNED.has(b.id) - ITEMSCANNED.has(a.id) }[S.sort] || (() => 0);
-  const sorted = list.filter(pass).sort((a, b) => (!!S.favs[b.id] - !!S.favs[a.id]) || (unavailable(a) - unavailable(b)) || by(a, b) || a.name.localeCompare(b.name));
+  const by = { level: (a, b) => (a.level ?? 0) - (b.level ?? 0), name: (a, b) => a.name.localeCompare(b.name), class: (a, b) => String(a.job).localeCompare(String(b.job)), scanned: (a, b) => Number(ITEMSCANNED.has(b.id)) - Number(ITEMSCANNED.has(a.id)) }[S.sort] || (() => 0);
+  const sorted = list.filter(pass).sort((a, b) => (Number(!!S.favs[b.id]) - Number(!!S.favs[a.id])) || (Number(unavailable(a)) - Number(unavailable(b))) || by(a, b) || a.name.localeCompare(b.name));
   return { shown: sorted.filter((i) => !S.hidden[i.id]), hidden: sorted.filter((i) => S.hidden[i.id]) };
 }
 // An item nobody has priced, listed or sold has no way to be obtained (meowdb lists no drop or shop for it either, e.g. Firefly Earrings): it is shown greyed and last.
@@ -209,13 +208,13 @@ document.addEventListener("change", (e) => {
 const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
 function computeWays() {
   const opt = hotOptions();
-  let ways = hotWays(HOTSETS, opt);
+  /** @type {any[] & { funnel?: any }} */ let ways = hotWays(HOTSETS, opt);
   const funnel = ways.funnel || null;
   ways = ways.filter((w) => w.kind !== "flip" && genderOk(genderOf(w.item?.game_id)) && !S.hidden[w.item?.id]); ways.funnel = funnel;   /* your gender, nothing you hid */   /* plain flips (buy and resell, no scrolling) belong to the Market app */
   // your characters: a way that scrolls gear none of your active characters can wear (class and level) is hidden
   const act = (S.chars || []).filter((c) => c.on);
   HOTHIDDEN = 0;
-  if (act.length && !S.showAllWays) { const keep = ways.filter((w) => act.some((c) => canWear(w.item, c))); HOTHIDDEN = ways.length - keep.length; keep.funnel = funnel; ways = keep; }
+  if (act.length && !S.showAllWays) { const keep = /** @type {any[] & { funnel?: any }} */ (ways.filter((w) => act.some((c) => canWear(w.item, c)))); HOTHIDDEN = ways.length - keep.length; keep.funnel = funnel; ways = keep; }
   HOTFUNNEL = funnel;
   { // kind of way and order, chosen above the list
     const tier = S.hotTier || "all", srt = S.hotSort || "profit";
@@ -518,6 +517,7 @@ async function renderHistory() {
 }
 
 // ---------- page order: what you set once first (market states, filters, citizenship), then the rules, the item and its routes ----------
+/** @type {[RegExp, number][]} */
 const LAB_ORDER = [[/^Item group/, 1], [/^Market: /, 2], [/^Scrolls & rules/, 3], [/^Market states \(/, 4], [/^Cheapest route/, 5], [/^Every .+ at level/, 6], [/^Clean variants/, 7], [/^Merching/, 8], [/^Every option/, 9], [/^History/, 10], [/^Removed listings/, 11]];
 function arrangeLab() {
   const lab = $("#lab"); if (!lab) return;
