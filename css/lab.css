@@ -90,12 +90,12 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 
 .picker { max-height: 24rem; }
 
-.cat-tab--hot { color: #ff8a3d; }
+.cat-tab--hot { color: var(--accent); }
 .hot-card { text-align: left; cursor: pointer; width: 100%; }
-.hot-card:hover { outline: 2px solid #ff8a3d; }
+.hot-card:hover { outline: 2px solid var(--accent); }
 .hot-head { display: inline-flex; align-items: center; gap: .5rem; min-width: 0; }
 .hot-icon { width: 32px; height: 32px; object-fit: contain; flex: none; }
-.hot-card.is-on { outline: 2px solid #ff8a3d; }
+.hot-card.is-on { outline: 2px solid var(--accent); }
 .hot-detail { margin-block: .75rem; display: grid; gap: .5rem; }
 .hot-detail__top { display: flex; justify-content: space-between; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
@@ -128,10 +128,10 @@ details.more > summary { cursor: pointer; font-weight: 600; }
 .hot-sum__b--profit { border-color: var(--good, #2a7); background: color-mix(in srgb, var(--good, #2a7) 14%, transparent); } .hot-sum__b--profit b { color: var(--good, #2a7); }
 .tier-box { display: grid; gap: .1rem; padding: .4rem .6rem; border-radius: 8px; border: 1px solid; margin: .3rem 0; }
 .tier-box b { font-size: .95rem; } .tier-box span { font-size: .78rem; } .tier-box em { font-size: .74rem; opacity: .85; font-style: normal; }
-.tier-box--sure { border-color: #2a9d5c; background: color-mix(in srgb, #2a9d5c 16%, transparent); }
-.tier-box--steady { border-color: #3b82c4; background: color-mix(in srgb, #3b82c4 16%, transparent); }
-.tier-box--gamble { border-color: #d19a1f; background: color-mix(in srgb, #d19a1f 18%, transparent); }
-.tier-box--skip { border-color: #8886; }
+.tier-box--sure { border-color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.tier-box--steady { border-color: var(--info); background: color-mix(in srgb, var(--info) 16%, transparent); }
+.tier-box--gamble { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 18%, transparent); }
+.tier-box--skip { border-color: var(--border); }
 /* category eye: hide a category, show it again from the Hidden row */
 .cat-wrap { display: inline-flex; align-items: stretch; }
 .cat-eye { border: 1px solid var(--line, #8884); background: transparent; border-radius: 6px; cursor: pointer; padding: 0 .35rem; margin-left: .15rem; font-size: .8rem; color: inherit; opacity: .75; }
