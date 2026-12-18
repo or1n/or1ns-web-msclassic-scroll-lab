@@ -410,7 +410,7 @@ async function scan(ids, what, extra = {}) {
   } catch (err) { LAST_SCAN = err.message; say(err.message); } finally { scanning = false; }
 }
 let LAST_SCAN = "";
-async function refreshScanned() { try { ITEMMETA = (await hub("/api/scanned-items", { ttl: 0 })).items.filter((i) => i.listing_count > 0); ITEMSCANNED = new Set(ITEMMETA.map((i) => i.id)); HOT = null; } catch { /* optional */ } }
+async function refreshScanned() { try { ITEMMETA = (await hub("/api/scanned-items?limit=5000", { ttl: 0 })).items.filter((i) => i.listing_count > 0); ITEMSCANNED = new Set(ITEMMETA.map((i) => i.id)); HOT = null; } catch { /* optional */ } }
 
 // ---------- the item page ----------
 const bar = (v, max) => html`<span class="mini-bar"><i style="width:${Math.max(2, Math.min(100, (v / max) * 100))}%"></i></span>`;
@@ -748,7 +748,7 @@ async function main() {
   const pFacts = track("scroll facts", fetch("/data/knowledge/scrolls.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
   const pGame = track("game scrolls", hubGameScrolls().catch(() => null));
   const pShops = track("NPC shops", hub("/api/npc-shops", { ttl: 600000 }).catch(() => null));
-  const pScanned = track("scanned items", hub("/api/scanned-items", { ttl: 0 }).then((r) => ({ ok: r })).catch((e) => ({ err: e })));
+  const pScanned = track("scanned items", hub("/api/scanned-items?limit=5000", { ttl: 0 }).then((r) => ({ ok: r })).catch((e) => ({ err: e })));
   const pUsed = fetch("/api/scroll-usage").then((r) => r.json()).catch(() => null);
   load.step("Asking the hub (0 of " + jobs.length + " requests)", 0, jobs.length);
   const [kb, prefs, facts, game, shops, scanned] = await Promise.all([pKb, pPrefs, pFacts, pGame, pShops, pScanned]);

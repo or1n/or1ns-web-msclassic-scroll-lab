@@ -18,7 +18,7 @@ const pc = (x) => (x == null || !Number.isFinite(x) ? "-" : Math.round(x * 100) 
 const lines = [];
 const out = (s = "") => { lines.push(s); };
 
-const scanned = (await j("/api/scanned-items")).items;
+const scanned = (await j("/api/scanned-items?limit=5000")).items;
 const CAL = await j("/api/market-calibration").catch(() => null);
 const claws = scanned.filter((i) => /^claw$/i.test(i.site_sub || "") && LEVELS.includes(i.level) && i.listing_count > 0);
 const scrollItems = (await j("/api/items?category=Scrolls&limit=500")).items.filter((i) => /^Claw Attack Scroll/.test(i.name));
