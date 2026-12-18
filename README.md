@@ -56,3 +56,7 @@ From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the c
 - Every listing card shows its stats (slots, attack, magic attack, accuracy, crit).
 - "Scan N" keeps its result after the page redraws, and progress also goes to the status bar.
 - Listings place text drops "Free Market <n>".
+
+## Staying in place
+
+Edits (add, change, remove, reload) are wrapped in `keepPosition` from `shared/js/keep-position.mjs`, so the row or box you worked on stays at the same spot in the window: no scroll jump, focus and caret kept. See `shared/UI-DATABASE.md`.
