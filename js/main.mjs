@@ -4,6 +4,7 @@
 import { keepPlace } from "/shared/js/keep-place.mjs";
 import "/shared/js/central-store.mjs";   // settings follow the hub (before anything reads them)
 import { initShell, loading } from "/shared/js/shell.mjs";
+import { startLoad } from "/shared/js/loader.mjs";
 import { loadForecast, forecastView, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 let FC = null;   // the look-alike forecast for this item (hub /api/forecast)
 import { settings as engineSettings } from "/formulas/scroll/engine.mjs";
@@ -56,6 +57,7 @@ const SLOT_OF = { Dagger: "dagger", Bow: "bow", Crossbow: "crossbow", Spear: "sp
 const CAT = {};                       // category -> items from the hub
 let BASE = {};   // the open item's own stats (slots, base values) from the hub
 let SCROLLMKT = null;   // what each scroll costs now and whether anybody lists it (last 24 h listings)
+let CALWAIT = false;
 let USED = {}, NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, HOTBUSY = false, CLEAN = { kept: [], removed: [] };
 
 // ---------- data ----------
@@ -72,7 +74,11 @@ async function loadItem() {
   status("Loading listings…");
   DATA = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 });
   FC = (await loadForecast({ ids: [Number(S.itemId)] })).get(Number(S.itemId)) || null;
-  if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* the lab then values at asks */ } }
+  // not needed for the first screen: the lab values at asks until the calibration arrives, then redraws once
+  if (!CAL && !CALWAIT) {
+    CALWAIT = true; status("Loading market calibration…");
+    hub("/api/market-calibration", { ttl: 600000 }).then((c) => { CAL = c; return refresh(); }).catch(() => { /* the lab then values at asks */ }).finally(() => { CALWAIT = false; });
+  }
   const slot = slotOf();
   const stats = statsFor(slot);
   if (!S.stat || !stats.includes(S.stat)) S.stat = (KB?.scroll_stats?.[slot] || [])[0] || stats[0] || "watk";
@@ -732,15 +738,28 @@ async function main() {
   // the page order changed (settings first, then rules, item, routes): start once from the new order instead of an old saved one
   try { if (localStorage.getItem("scroll-lab.order") !== "2") { localStorage.removeItem("bento.scroll-lab.lab"); localStorage.setItem("scroll-lab.order", "2"); } } catch { /* private mode */ }
   await initShell({ appId: "scroll-lab", arrange: [{ at: "#view-lab", flatten: ["#chars-top", "#lab-settings", "#picker", "#lab"], block: ".tile-surface, #compare-box, #history-box" }],   /* one grid: every section of the page moves on its own */ liveInputs: true, defaultNav: "left", defaultShape: "soft", footer: { about: "Expected profit of buying, scrolling and reselling gear. Your data stays on your computer.", sources: [{ name: "cozy.markets", url: "https://cozy.markets/", used: "Listings and scroll prices", ageFrom: "cozy" }, { name: "Workbook", url: "#", used: "Scroll gains" }, { ...GAME_SOURCE, used: "Scroll success, destroy chance and stats; equip upgrade slots. " + GAME_SOURCE.used }] } });
-  try { KB = await (await fetch("/data/knowledge/sin.json", { cache: "no-store" })).json(); } catch { /* optional */ }
-  if (!localStorage.getItem(KEY)) { try { const p = await (await fetch("/api/prefs?keys=labState")).json(); if (p.prefs?.labState?.value) Object.assign(S, JSON.parse(p.prefs.labState.value)); } catch { /* hub off */ } }
-  try { const u = await (await fetch("/api/scroll-usage")).json(); USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); } catch { /* hub off */ }
-  try { const f = await (await fetch("/data/knowledge/scrolls.json", { cache: "no-store" })).json(); FACTS = Object.fromEntries(f.scrolls.map((x) => [norm(x.name), x])); } catch { /* optional */ }
-  // the game client: every scroll's success, destroy chance and stats (over the henesys.gg facts)
-  try { FACTS = gameScrollFacts(await hubGameScrolls(), FACTS); } catch { /* hub without game data */ }
+  // first screen needs: knowledge, saved state, scroll facts, NPC shops and the scanned-item list; "seen used" counts load after it
+  const load = startLoad({ label: "Starting Scroll Lab" });
+  const jobs = [];
+  const track = (what, p) => { const j = p.then((v) => { load.step("Read " + what + " (" + (++got) + " of " + jobs.length + " requests)", got, jobs.length); return v; }); jobs.push(j); return j; };
+  let got = 0;
+  const pKb = track("knowledge", fetch("/data/knowledge/sin.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
+  const pPrefs = track("saved settings", localStorage.getItem(KEY) ? Promise.resolve(null) : fetch("/api/prefs?keys=labState").then((r) => r.json()).catch(() => null));
+  const pFacts = track("scroll facts", fetch("/data/knowledge/scrolls.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
+  const pGame = track("game scrolls", hubGameScrolls().catch(() => null));
+  const pShops = track("NPC shops", hub("/api/npc-shops", { ttl: 600000 }).catch(() => null));
+  const pScanned = track("scanned items", hub("/api/scanned-items", { ttl: 0 }).then((r) => ({ ok: r })).catch((e) => ({ err: e })));
+  const pUsed = fetch("/api/scroll-usage").then((r) => r.json()).catch(() => null);
+  load.step("Asking the hub (0 of " + jobs.length + " requests)", 0, jobs.length);
+  const [kb, prefs, facts, game, shops, scanned] = await Promise.all([pKb, pPrefs, pFacts, pGame, pShops, pScanned]);
+  if (kb) KB = kb;
+  try { if (prefs?.prefs?.labState?.value) Object.assign(S, JSON.parse(prefs.prefs.labState.value)); } catch { /* bad saved state */ }
+  if (facts?.scrolls) FACTS = Object.fromEntries(facts.scrolls.map((x) => [norm(x.name), x]));
+  try { if (game) FACTS = gameScrollFacts(game, FACTS); } catch { /* hub without game data */ }
   loading.step("Reading scanned items", 0.5);
-  try { const n = await hub("/api/npc-shops", { ttl: 600000 }); NPCSHOPS = n.shops || []; NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); } catch { /* no NPC shop data yet */ }
-  try { await refreshScanned(); } catch (e) { status("The hub is off: " + e.message); return; }
+  if (shops) { NPCSHOPS = shops.shops || []; NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); }
+  if (scanned.err) { load.fail(scanned.err); status("The hub is off: " + scanned.err.message); return; }
+  ITEMMETA = scanned.ok.items.filter((i) => i.listing_count > 0); ITEMSCANNED = new Set(ITEMMETA.map((i) => i.id)); HOT = null;
   const q = new URLSearchParams(location.search);
   if (q.get("item")) S.itemId = Number(q.get("item"));
   if (q.get("stat")) S.stat = q.get("stat");
@@ -752,5 +771,7 @@ async function main() {
   if (["lab", "data"].includes(hash)) switchView(hash);
   addMathPanel({ render: async () => { if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } } return labMath(CAL); } });
   setTimeout(() => loading.done(), 80);
+  load.done();
+  pUsed.then((u) => { if (!u?.scrolls) return; USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); try { renderScrollRules(); } catch { /* not drawn yet */ } });
 }
 main().catch((e) => { loading.done(); console.error(e); status("Error: " + e.message); });
