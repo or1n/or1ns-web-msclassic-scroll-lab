@@ -24,8 +24,7 @@ import { tileView, badge } from "/shared/js/parts.mjs";
 import { optionTable, cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "/formulas/scroll/engine.mjs";
 import { hotWays, HOT_MODES } from "/formulas/scroll/hot.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
-import { addMathPanel } from "/shared/js/math-logic.mjs";
-import { labMath } from "/formulas/math/lab.mjs";
+import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
 import { allocate } from "/formulas/scroll/risk.mjs";
 import * as MODEL from "/formulas/market-model.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
@@ -772,7 +771,7 @@ async function main() {
   await refresh();
   const hash = (location.hash || "").slice(1);
   if (["lab", "data"].includes(hash)) switchView(hash);
-  addMathPanel({ render: async () => { if (!CAL) { try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { /* optional */ } } return labMath(CAL); } });
+  addMathPanel({ render: () => mathPanelView("lab") });
   setTimeout(() => loading.done(), 80);
   load.done();
   pUsed.then((u) => { if (!u?.scrolls) return; USED = Object.fromEntries(u.scrolls.map((x) => [norm(x.scroll.trim()), x.used])); try { renderScrollRules(); } catch { /* not drawn yet */ } });
