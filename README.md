@@ -23,18 +23,20 @@
 
 ### Screenshots
 
-| Screenshot (planned) | File | What it shows |
+| Screenshot | File | What it shows |
 | --- | --- | --- |
-| 01-hero | `docs/screenshots/01-hero.png` | Buy, scroll, resell result |
-| 02-routes | `docs/screenshots/02-routes.png` | Scroll routes |
+| 01-character | `docs/screenshots/01-character.png` | Your characters |
+| 02-hot-ways | `docs/screenshots/02-hot-ways.png` | Hot ways to make mesos |
+| 03-favourites | `docs/screenshots/03-favourites.png` | Favourites and categories |
 | 99-light | `docs/screenshots/99-light.png` | Light theme |
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
-<!-- screenshot slot: uncomment when the files exist
-![01-hero.png](docs/screenshots/01-hero.png)
-![02-routes.png](docs/screenshots/02-routes.png)
+
+![01-character.png](docs/screenshots/01-character.png)
+![02-hot-ways.png](docs/screenshots/02-hot-ways.png)
+![03-favourites.png](docs/screenshots/03-favourites.png)
 ![99-light.png](docs/screenshots/99-light.png)
--->
+
 
 <!-- showcase:end -->
 
