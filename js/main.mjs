@@ -15,7 +15,7 @@ import { hub, hubUrl, hubEquip, getNewData, hubPost, hubGameScrolls, GAME_SOURCE
 import { EYE_OPEN_VIEW, eyeView } from "/shared/js/bento.mjs";
 const hubPostJson = (p, b) => hubPost(p, b);
 import { fmt, meso, pct, ago, ageClass, bindSort } from "/shared/js/bento.mjs";
-import { html, svg, nothing, render, draw as paint, fresh } from "/shared/js/view.mjs";
+import { html, svg, nothing, render, draw as paint, fresh, sty } from "/shared/js/view.mjs";
 // static blocks added after what is already in a host (never redrawn; their own listeners stay)
 const addTo = (host, t) => { const f = document.createDocumentFragment(); render(t, f); host.append(f); };
 const addFirst = (host, t) => { const f = document.createDocumentFragment(); render(t, f); host.prepend(f); };
@@ -177,9 +177,9 @@ const charsHtml = () => {
     <div class="filters">${!cs.length ? html`<span class="muted small">No characters yet.</span>` : cs.map((c) => html`<span class="chip chip--char"><label><input type="checkbox" data-char-on="${c.id}" ?checked=${c.on}> <strong>${c.name}</strong> <span class="muted small">${c.job} Lv ${c.level}${c.citizen ? " · " + (c.citizen.town || "no town") + " · grade " + (c.citizen.grade ?? 0) + Object.entries(c.citizen.craft || {}).filter(([, v]) => v).map(([k, v]) => " · " + (k) + " " + (v)).join("") : ""}</span></label> <label class="small" title="Use this character's citizenship for NPC prices"><input type="radio" name="char-main" data-char-main="${c.id}" ?checked=${mc && mc.id === c.id}> prices</label> <button type="button" class="btn btn--ghost btn--sm" data-char-del="${c.id}" aria-label="Remove ${c.name}">×</button></span>`)}</div>
     <div class="filters"><label class="field"><span class="field__label">Name</span><input id="ch-name" maxlength="24" placeholder="Skid"></label>
       <label class="field"><span class="field__label">Class</span><select id="ch-job">${["Warrior", "Mage", "Bowman", "Thief"].map((j) => html`<option>${j}</option>`)}</select></label>
-      <label class="field"><span class="field__label">Level</span><input id="ch-lv" type="number" min="1" max="200" value="50" style="width:5rem"></label>
+      <label class="field"><span class="field__label">Level</span><input id="ch-lv" type="number" min="1" max="200" value="50" ${sty("width:5rem")}></label>
       <button type="button" class="btn btn--sm btn--primary" id="ch-add">Add character</button>
-      <label class="small" style="display:inline-flex;gap:.4rem;align-items:center"><input type="checkbox" id="ch-all" ?checked=${S.showAllWays}> Show ways I cannot wear too</label></div>
+      <label class="small" ${sty("display:inline-flex;gap:.4rem;align-items:center")}><input type="checkbox" id="ch-all" ?checked=${S.showAllWays}> Show ways I cannot wear too</label></div>
     <details class="citizen-details" open><summary>Citizenship and crafting levels${mc ? ": " + (mc.name) : " (add a character to keep them per character)"}</summary><div id="citizen-host">${citizenBoxView()}</div></details>
     ${HOTHIDDEN ? html`<p class="small muted">${HOTHIDDEN} way${HOTHIDDEN === 1 ? "" : "s"} hidden: no ticked character can wear that gear.</p>` : ""}</div></section>`;
 };
@@ -413,7 +413,7 @@ let LAST_SCAN = "";
 async function refreshScanned() { try { ITEMMETA = (await hub("/api/scanned-items?limit=5000", { ttl: 0 })).items.filter((i) => i.listing_count > 0); ITEMSCANNED = new Set(ITEMMETA.map((i) => i.id)); HOT = null; } catch { /* optional */ } }
 
 // ---------- the item page ----------
-const bar = (v, max) => html`<span class="mini-bar"><i style="width:${Math.max(2, Math.min(100, (v / max) * 100))}%"></i></span>`;
+const bar = (v, max) => html`<span class="mini-bar"><i ${sty(`width:${Math.max(2, Math.min(100, (v / max) * 100))}%`)}></i></span>`;
 function overviewHtml() {
   const all = listings(), vals = all.map((l) => l.stats?.[S.stat]).filter(Number.isFinite).sort((a, b) => a - b);
   const clean = all.filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
@@ -567,7 +567,7 @@ function renderLabNow() {
         <label class="field"><span class="field__label">Stat to scroll</span><select id="b-stat">${slotStats.map((s) => html`<option value="${s}" ?selected=${s === S.stat}>${STAT_LABEL[s] || s}</option>`)}</select></label>
         <label class="field"><span class="field__label">Target total (at least) · clean ${cleanLo != null ? gLabel(cleanLo) + "–" + gLabel(cleanHi) : "?"}</span><input id="b-target" type="number" value="${target}" step="${unit}" min=${cleanLo ?? nothing}></label>
         <label class="field"><span class="field__label" title="How many you buy before you start reselling the failed ones, so you do not run back and forth for every single item">Items I buy at a time</span><input id="b-batch" type="number" min="1" max="200" value="${S.batch || 5}"></label></div>
-      ${UNREAD ? html`<p class="small muted">${STAT_LABEL[S.stat] || S.stat} is not shown on any listing of this item (cozy.markets does not give it for ${DATA?.item?.site_sub || "this kind of item"}), so the ${UNREAD} listings with known slots count as ${gLabel(baseOfStat())}. <label class="field" style="display:inline-flex;gap:.4rem;align-items:center">Count them as <input id="b-unread" type="number" step="${unit}" value="${baseOfStat()}" style="width:5rem"></label></p>` : ""}
+      ${UNREAD ? html`<p class="small muted">${STAT_LABEL[S.stat] || S.stat} is not shown on any listing of this item (cozy.markets does not give it for ${DATA?.item?.site_sub || "this kind of item"}), so the ${UNREAD} listings with known slots count as ${gLabel(baseOfStat())}. <label class="field" ${sty("display:inline-flex;gap:.4rem;align-items:center")}>Count them as <input id="b-unread" type="number" step="${unit}" value="${baseOfStat()}" ${sty("width:5rem")}></label></p>` : ""}
       ${sc.length ? "" : html`<p class="empty">No usable scroll for ${STAT_LABEL[S.stat] || S.stat} on this slot yet: its gain or price is unknown. Enter them under “Scrolls & rules” below (nothing is guessed).</p>`}
       <div class="route-cards">
         <div class="rcard"><small>Scroll route</small><b>${cur.built ? (cur.built.cost < 0 ? "profit " + meso(-cur.built.cost) : meso(cur.built.cost)) : "—"}</b><span>expected net cost${cur.built?.limited ? " · sells only when slots are used up" : ""}</span></div>
@@ -626,7 +626,7 @@ function renderLabNow() {
   addTo(host, html`<div id="compare-box"></div>`);
   renderCompare(++CMPTOKEN, target);
   addTo(host, tileView(`Merching ${DATA?.item?.name || ""}: which listings to buy`, html`${S.fee ? "" : html`<p class="small muted">Every sale pays the 3% meso tax of the market (trades, Free Market shops and NX stalls alike). The seller gets 97%; what you pay as a buyer is unchanged.</p>`}
-      <div class="form-row"><label class="field"><span class="field__label">Listed within (min, 60 max)</span><input id="m-age" type="number" min="1" max="60" value="${ageMinutes()}" style="width:5rem" aria-label="Minutes"></label></div>
+      <div class="form-row"><label class="field"><span class="field__label">Listed within (min, 60 max)</span><input id="m-age" type="number" min="1" max="60" value="${ageMinutes()}" ${sty("width:5rem")} aria-label="Minutes"></label></div>
       <p class="small muted">Expected profit = what the best plan sells for (after fee) minus the price. Mark a listing “Unavailable” when it is gone: it stays out of every calculation, even if a later scan brings it back.</p>
       <div class="mcards">${rows.length ? rows.slice(0, 12).map(cardHtml) : html`<p class="empty">No listing from the last hour has a positive expected profit with these assumptions. Older listings are gone or sniped, so scan again for fresh ones (or lower the resale percentile).</p>`}</div><div id="merch-plan"></div>
       <details class="more"><summary>All ${rows.length} as a table</summary><div id="merch-table"></div></details>`,
