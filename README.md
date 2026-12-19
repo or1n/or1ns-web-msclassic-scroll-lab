@@ -21,35 +21,9 @@
 
 ![How Scroll Lab works](docs/diagrams/how-it-works.svg)
 
-### Screenshots
+![MSClassic Scroll Lab](docs/screenshots/00-app.png)
 
 **Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP). Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`) on port 8770, which owns the data and the maths; the page only sorts, filters and draws.
-
-#### Your characters
-
-Your saved characters and their stats, kept in the hub's prefs document.
-
-<img src="docs/screenshots/01-character.png" width="900" alt="Your characters">
-
-#### Hot ways to make mesos
-
-The most profitable buy, scroll and resell routes right now.
-
-<img src="docs/screenshots/02-hot-ways.png" width="900" alt="Hot ways to make mesos">
-
-#### Favourites and categories
-
-Favourite scrolls and the category filter.
-
-<img src="docs/screenshots/03-favourites.png" width="546" alt="Favourites and categories">
-
-#### Light theme
-
-The same page in the light theme.
-
-<img src="docs/screenshots/99-light.png" width="900" alt="Light theme">
-
-Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
 
 <!-- showcase:end -->
 
@@ -64,39 +38,67 @@ Open source, and no credit is taken for any dataset. What the game client does n
 
 Buy, scroll and resell maths for MapleStory Classic gear: what a scroll route costs, how likely it is to land, and which listings are worth buying.
 
-![Scroll Lab](docs/screenshots/01-hero.webp)
-
 ## Features
 
-### Pick gear, filter by class and level
+### Your characters
+Class, level, citizenship and crafting per character. Only gear the ticked characters can wear is shown, scanned and used.
 
-![Pick gear, filter by class and level](docs/screenshots/01-hero.webp)
+<img src="docs/screenshots/f0-characters.png" width="900" alt="Your characters">
 
-Choose an item type, class and level range, then an item, with listings from the market.
+### Market states and filters
+Filter by class, level and market state.
+
+<img src="docs/screenshots/f1-filters.png" width="900" alt="Market states and filters">
+
+### Item and item group
+The gear you picked and every item of its group at that level.
+
+<img src="docs/screenshots/f2-item.png" width="900" alt="Item and item group">
 
 ### What the market sells
+Listings and recent sales for the item.
 
-![What the market sells](docs/screenshots/02-market-overview.webp)
+<img src="docs/screenshots/f3-market.png" width="900" alt="What the market sells">
 
-Clean items by W.ATK with counts and prices, and the scrolls and their success rules.
+### Scrolls and rules
+Which scrolls fit the item and the rules that apply.
+
+<img src="docs/screenshots/f4-scrolls-rules.png" width="900" alt="Scrolls and rules">
+
+### Market states
+The price of every state the item can be in.
+
+<img src="docs/screenshots/f5-market-states.png" width="900" alt="Market states">
 
 ### The cheapest route
+The scroll route with the lowest expected cost, how likely it is to land, and what to do step by step.
 
-![The cheapest route](docs/screenshots/03-scroll-route.webp)
+<img src="docs/screenshots/f6-cheapest-route.png" width="900" alt="The cheapest route">
 
-Expected net cost, buy-finished against scroll-it-yourself, and a step-by-step plan with the chance at every step.
+### Compare the group
+Every item in the group side by side, cheapest first.
 
-### Market states and merching
+<img src="docs/screenshots/f7-compare.png" width="900" alt="Compare the group">
 
-![Market states and merching](docs/screenshots/04-states-and-merching.webp)
+### Clean variants
+Buy a clean item and scroll it, or buy one already scrolled.
 
-The price of every slots-and-stat state and which listings give a positive expected profit.
+<img src="docs/screenshots/f8-clean-variants.png" width="900" alt="Clean variants">
 
-### Light theme
+### Merching
+Buy, scroll and resell: the margin after fees.
 
-![Light theme](docs/screenshots/05-light-theme.webp)
+<img src="docs/screenshots/f9-merching.png" width="900" alt="Merching">
 
-Same page in the light theme.
+### Every option at one state
+All routes ranked at one chosen state.
+
+<img src="docs/screenshots/f10-every-option.png" width="900" alt="Every option at one state">
+
+### History
+Price history of the item.
+
+<img src="docs/screenshots/f11-history.png" width="900" alt="History">
 
 ## How it is built
 
