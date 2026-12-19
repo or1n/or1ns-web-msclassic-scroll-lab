@@ -102,8 +102,8 @@ Price history of the item.
 
 ## How it is built
 
-- **Stack**: vanilla JavaScript drawn with lit-html, the shared design system, and the MSClassic hub (Node 26, built-ins only, `node:sqlite`) for data and maths.
-- **Data flow**: the extension and the game extract feed the hub; the app only asks and draws.
+- **Stack**: vanilla JavaScript drawn with lit-html (`js/main.mjs`, `js/steps.mjs`) on the shared design system. No server and no maths in the app: the engine, hot ways and risk code live in the hub (`apps/hub/formulas/scroll/`) and are imported from `/formulas/`, so the app and the hub tools use one implementation.
+- **Data flow**: the Chrome extension and the game extract feed the hub; the app only asks for paged, capped field groups (`/api/scanned-items`, `/api/item-stats`, `/api/npc-shops`, `/api/market-calibration`) and saves only your prefs through `/api/prefs`.
 
 ```mermaid
 flowchart LR
@@ -113,67 +113,24 @@ flowchart LR
   A -->|lit-html + shared design| U[You]
 ```
 
-- **Security**: answers only on this PC and to its own pages; the shared guard adds rate limits and blocking, a strict Content-Security-Policy with Trusted Types (pages draw only through lit-html), and no secrets in code. Personal data stays in the user's data folder and is never committed.
-- **Caching and speed**: app files are fingerprinted (`?v=`) and cached for a year, pages revalidate with ETag and answer 304; responses are gzip/brotli compressed; the hub memoises heavy endpoints.
-- **Testing**: unit tests sit next to the code; `node scripts/check.mjs` runs tests, types, lint, raw-HTML, secret and docs checks.
-- **Performance (measured)**: ready in about 100 ms (measured).
-
-## How it works with the rest
-
-- **Hub** (`msclassic/apps/hub`, port 8770): owns the database, the API and all game maths. Scroll Lab only asks for field groups, paged and capped, and draws the answers.
-- **Chrome extension** (`msclassic-market`): reads market pages in the user's own browser and posts what it saw to the hub; the apps then show the fresh data.
-- **Shared** (`shared/`): one design system (tokens, tables, charts, steppers, loader, menu), the lit-html view helper and the server guard, imported by path so every app changes together.
-
-> Buy, scroll and resell maths for gear: which listing to buy, which scrolls to use, and what it sells for, with the real market and NPC shop prices.
-
-Part of [or1n's web apps](https://github.com/or1n/or1ns-web-apps) · repo `or1ns-web-msclassic-scroll-lab` · app
-
-## What it does
-
-- Hot: the best ways to make meso, with the if/else tree of what to do after each scroll, in three views: **Outliers** (listings of the last hour that pay a high percentage), **Steady** (listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists and win most of the time) and **All**.
-- Built on what the data says (`apps/hub/formulas/market-model.mjs`, fitted by the hub at `/api/market-calibration`): sales pay about 0.74 to 0.84 of the asked price and happen at the bottom of the ask book, so every way also shows its profit if sales pay that little ("stress", counted in "trust"); a big order walks up the ask book, so scrolls are priced for a full set of slots; a listing is not gone after an hour (older listings last longer, bargains go faster), so each way shows the chance it is still there when you arrive (you set the minutes) and about how long it takes to sell.
-- Risk on every way: how often it ends with a profit, the worst and best ending, a Sure / Steady / Gamble tag, the profit to trust (the worst of the price lists), how many to buy (half-Kelly) and a plan that spreads your capital over the best ways (`apps/hub/formulas/scroll/risk.mjs`, tested next to it).
-- Merching: expected profit per listing from the last hour, using listed states only and a 3% market tax.
-- Market report: `node tools/claw-report.mjs` (hub on) checks every claw of the levels you give (default 40 and 50) against every claw scroll on the 1h, 6h and 24h price lists: the finished-claw price ladder, what each finished state costs to make against what it sells for (chance a try finishes, mesos tied up, how many starts are for sale), plain flips, listings under their own state's typical price, and the Hot ways. `--levels`, `--asof now|scan`, `--out file.md`. Reports are written to `apps/hub/data/research/reports/` (not committed).
-- The lab's "Every target the market shows" table now also shows what a finished state sells for, the margin if you make and sell it, the chance a try finishes, the mesos tied up per try and how many starts are for sale.
-- Scroll rules and NPC shop prices (the cheaper of market and NPC), market states and filters.
+- **Maths you can trust**: sales pay about 0.74 to 0.84 of the asked price, a big order walks up the ask book, and older listings last longer. The hub fits this at `/api/market-calibration`, and every way shows its profit under those worse prices ("stress"). Risk (chance of profit, worst and best ending, half-Kelly size) is tested next to the code in `formulas/scroll/*.test.mjs`.
+- **Security**: local only, with the shared guard (rate limits, blocking), a strict Content-Security-Policy with Trusted Types (pages draw only through lit-html) and no secrets in code. Personal data stays in the user's data folder and is never committed.
+- **Speed**: fingerprinted assets cached for a year, ETag revalidation (304), gzip/brotli, memoised heavy endpoints; ready in about 100 ms.
+- **UI details**: edits run inside `keepPosition` (`shared/js/keep-position.mjs`), so the row you worked on stays put: no scroll jump, focus and caret kept.
+- **Quality**: `node scripts/check.mjs` runs tests, types, lint, raw-HTML and secret checks before every release.
 
 ## Run
 
-Served by the hub: start the hub, open http://127.0.0.1:8770/scroll-lab/
-
-## Built with
-
-Vanilla JavaScript drawn with lit-html (`js/main.mjs`, `js/steps.mjs`). No server and no maths in the app: the engine, hot ways and risk code live in the hub (`apps/hub/formulas/scroll/`: `engine`, `hot`, `risk`, `prices`, `variants`) and are imported from `/formulas/`, so the apps and the hub tools use one implementation. Reads `/api/scanned-items` (paged), `/api/item-stats`, `/api/listing-flags`, `/api/npc-shops` and `/api/market-calibration`; saves only your prefs through `/api/prefs`. Tests sit next to the maths (`apps/hub/formulas/scroll/*.test.mjs`); the report tool is `tools/claw-report.mjs`. Edits run inside `keepPosition`.
+Served by the hub: start the hub, then open `/scroll-lab/` on port 8770. Market report: `node tools/claw-report.mjs` (hub on; `--levels`, `--asof now|scan`, `--out file.md`).
 
 ## Related repos
 
 | Repo | Relation |
 | --- | --- |
-| [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links every repo as a submodule |
-| [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | used by this repo |
-| [or1ns-web-msclassic-hub](https://github.com/or1n/or1ns-web-msclassic-hub) | used by this repo |
-
-## Data and privacy
-
-This repo holds methods (code, algorithms, parsers, tests). Personal data (saved profiles, holdings, databases, downloaded copies of other sites) stays on the PC and is never committed.
-
-## Saving changes
-
-From the umbrella repo: `node scripts/sync.mjs "what changed"` checks only the changed files, runs the tests (`node scripts/check.mjs`), refuses private-looking files, commits and pushes.
-
-## What changed (December 2026)
-- Characters sit at the top of the item picker; "Only what my ticked characters can wear" hides gear none of them can use.
-- Each category has an eye icon to hide it; hidden categories are listed and can be shown again.
-- Every listing card shows its stats (slots, attack, magic attack, accuracy, crit).
-- "Scan N" keeps its result after the page redraws, and progress also goes to the status bar.
-- Listings place text drops "Free Market <n>".
-
-## Staying in place
-
-Edits (add, change, remove, reload) are wrapped in `keepPosition` from `shared/js/keep-position.mjs`, so the row or box you worked on stays at the same spot in the window: no scroll jump, focus and caret kept. See `shared/UI-DATABASE.md`.
+| [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links every repo |
+| [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | design system and server guard |
+| [or1ns-web-msclassic-hub](https://github.com/or1n/or1ns-web-msclassic-hub) | database, API and maths |
 
 ## Security and licence
 
-- Your data stays on your computer: the data folder, databases, logs, tokens and exports are git-ignored and never committed. Report a problem privately through GitHub security advisories.
-- Code is (c) or1n under the Attribution License in [LICENSE](LICENSE). MapleStory names and artwork belong to Nexon and Wizet; they appear here only as screenshots and credit.
+Your data stays on your computer: data folders, databases, logs and exports are git-ignored. Report a problem privately through GitHub security advisories. Code is (c) or1n under the Attribution License in [LICENSE](LICENSE). MapleStory names and artwork belong to Nexon and Wizet and appear only as screenshots and credit.
