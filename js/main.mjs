@@ -7,7 +7,8 @@ import { initShell, loading } from "/shared/js/shell.mjs";
 import { startLoad } from "/shared/js/loader.mjs";
 import { loadForecast, forecastView, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 let FC = null;   // the look-alike forecast for this item (hub /api/forecast)
-import { settings as engineSettings } from "/formulas/scroll/engine.mjs";
+import { scrollCalc, STALE } from "./scroll-api.mjs";
+import { skeletonTable, errorBanner } from "/shared/js/data-states.mjs";
 import { npcPricesFor, getCitizen, setCitizen, bindCitizenBox } from "/formulas/npc.mjs";
 import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
@@ -21,17 +22,12 @@ const addTo = (host, t) => { const f = document.createDocumentFragment(); render
 const addFirst = (host, t) => { const f = document.createDocumentFragment(); render(t, f); host.prepend(f); };
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView, badge } from "/shared/js/parts.mjs";
-import { optionTable, cleanListings, withStat, withinMinutes, policyTable, routeTable, strictMarket, buildMarket, merchRank, buildCost, cheapestAtLeast, startsFromListings, conditionOf, quantile } from "/formulas/scroll/engine.mjs";
-import { hotWays, HOT_MODES } from "/formulas/scroll/hot.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
-import { allocate } from "/formulas/scroll/risk.mjs";
-import * as MODEL from "/formulas/market-model.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { getGender, setGender, genderOf, genderOk, genderSelect } from "/shared/js/gender.mjs";
 import { stepsView, merchSummary, routeSummary, planView } from "./steps.mjs";
-import { freshOnly, preferFresh, isFresh } from "/shared/js/fresh-listings.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
 import { scrollSet, usable, statsFor, STAT_LABEL, norm, FAMILY, gameScrollFacts } from "/shared/js/scrolls-catalog.mjs";
 const FAMILY_OF = (slot, stat) => FAMILY[slot]?.[stat];
@@ -43,7 +39,7 @@ const S = Object.assign({
   itemId: 699, cat: "Claw", stat: null, sellBasis: "realistic", maxSlots: 7, sellQ: 25, fee: 3, destroy: 0, capital: 0, low: 50, high: 300, ageValue: 0, ageUnit: "min",
   hotMode: "steady", minP: 70, minRoi: 25, hidden: {}, favs: {}, showCosmetic: false, sort: "level", job: "all", lvMin: 30, lvMax: 60, target: null, custom: {},
 }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })());
-S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5; engineSettings.riskTol = S.riskTol / 100;   // the market takes 3% of every sale (set it yourself to change it)
+S.fee = 3; S.destroy = 0; if (S.riskTol === undefined) S.riskTol = 5;   // the market takes 3% of every sale (set it yourself to change it)
 const prefs = appPrefs({ app: "scroll-lab", onStatus: (_s, t) => { try { status(t); } catch { /* page not ready */ } }, readLocal: () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } }, writeLocal: (d) => { try { localStorage.setItem(KEY, JSON.stringify(d)); } catch { /* storage blocked */ } } });
 addEventListener("pagehide", () => { prefs.flush(); });
 const save = () => {
@@ -58,7 +54,7 @@ const CAT = {};                       // category -> items from the hub
 let BASE = {};   // the open item's own stats (slots, base values) from the hub
 let SCROLLMKT = null;   // what each scroll costs now and whether anybody lists it (last 24 h listings)
 let CALWAIT = false;
-let USED = {}, NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, HOTBUSY = false, CLEAN = { kept: [], removed: [] };
+let USED = {}, NPCSHOPS = [], NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLLS = [], HUBSCROLLS = [], ITEMSCANNED = new Set(), ITEMMETA = [], HOT = null, CLEAN = { kept: [], removed: [] };
 
 // ---------- data ----------
 const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
@@ -67,7 +63,7 @@ const iconView = (i, cls = "") => (i?.icon_url ? html`<img class=${`pick-icon ${
 const toned = (v, text) => html`<span class=${v >= 0 ? "pos" : "neg"}>${text}</span>`;
 const iconOf = (i, cls = "") => (i?.icon_url ? html`<img class="pick-icon ${cls}" src="${hubUrl(i.icon_url)}" alt="" loading="${cls.includes("hot-icon") || cls.includes("big") ? "eager" : "lazy"}">` : html`<span class="pick-icon pick-icon--empty ${cls}" aria-hidden="true">?</span>`);
 
-async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500", { ttl: 60000 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS); } catch { SCROLLMKT = null; } } }
+async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS); } catch { SCROLLMKT = null; } } }
 async function loadCategory(cat) { if (!CAT[cat]) { try { CAT[cat] = await hubEquip(cat); } catch { CAT[cat] = []; } } return CAT[cat]; }
 
 async function loadItem() {
@@ -88,21 +84,29 @@ async function loadItem() {
   if (DATA.item?.game_id) { try { const g = await hub(`/api/game/items/${Number(DATA.item.game_id)}`, { ttl: 600000 }); if (Number.isFinite(g.slots) && g.slots > 0) { S.maxSlots = g.slots; BASE.slots = g.slots; } } catch { /* not in the client */ } }
   await ensureScrollMarket();
   SCROLLS = scrollSet({ slot, stat: S.stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL });
-  recompute();
+  try { await recompute(); } catch (e) { LAB = null; CLEAN = { kept: [], removed: [] }; status(String(e.message || e)); }
 }
 // cozy.markets shows a listing's stats only for some items (Claw, Gloves, Earring); for Shoes, Hats, Capes... a listing has its slots but no stat.
 // When NO listing of this item shows the chosen stat, every listing with known slots counts as the item's base value (or the value you set):
 // pessimistic, never invented, and it is what makes the scroll route possible for those items.
 let UNREAD = 0;
 const baseOfStat = () => (S.unread != null && S.unread !== "" ? Number(S.unread) : Number(BASE[S.stat]) || 0);
-function recompute() {
-  engineSettings.riskTol = (Number(S.riskTol) || 0) / 100; const w = withStat(DATA?.listings || [], S.stat, baseOfStat()); UNREAD = w.filled; CLEAN = cleanListings(w.rows, { stat: S.stat, low: S.low / 100, high: S.high / 100 }); }
+/** What the hub worked out for the open item (ROADMAP B9): clean listings, market cells, route, ladder and merching rows. */
+let LAB = null;
+const labSettings = () => ({ stat: S.stat, maxSlots: S.maxSlots, sellQ: S.sellQ, fee: S.fee, low: S.low, high: S.high, destroy: S.destroy, riskTol: Number(S.riskTol) || 0, capital: S.capital || 0, ageMinutes: ageMinutes(), base: baseOfStat(), target: S.target ?? null, sellBasis: S.sellBasis });
+const labBody = (extra = {}) => ({ itemId: S.itemId, settings: labSettings(), scrolls: active(), ...extra });
+/** One request to the hub per change; a newer one replaces the one in flight (its answer is dropped). */
+async function recompute() {
+  const r = await scrollCalc("lab", labBody(), { delay: 120 });
+  if (r === STALE) return false;
+  LAB = r; UNREAD = r.unread; CLEAN = { kept: r.kept, removed: r.removed };
+  return true;
+}
 const listings = () => CLEAN.kept;
 const unitOf = () => 1;   // every stat counts in whole points (a crit scroll adds +1, +2 ... percent points)
 const fmtG = (stat, g) => "+" + g + (stat === "critRate" || stat === "critDmg" ? "%" : "");
 /** What a sale pays as a share of the asked price (measured by the hub from real sales): the item's own, else its category's, else the market's. 1 when you chose to value at asks. */
 const sellFactorFor = (id, cat) => { if (S.sellBasis === "asks" || !CAL) return 1; const own = CAL.items?.[id]; return own?.factor ?? CAL.priors?.[cat] ?? CAL.priors?._all ?? 1; };
-const market = () => buildMarket(listings(), { stat: S.stat, maxSlots: S.maxSlots, sellQuantile: S.sellQ / 100, fee: S.fee / 100, sellFactor: sellFactorFor(DATA?.item?.id, DATA?.item?.site_sub || DATA?.item?.category) });
 const active = () => usable(SCROLLS).map((x) => ({ ...x }));
 const gLabel = (g) => fmtG(S.stat, g);
 const stateLabel = (s, g) => `${s} slot${s === 1 ? "" : "s"} · ${gLabel(g)}`;
@@ -155,7 +159,7 @@ const catTabs = () => { const hc = S.hiddenCats || {}; const shown = CATS.filter
 // Buying only from listings of the last hour (older ones are gone or sniped); prices come from every listing; a failed scroll
 // is only resold at a price somebody really lists. Click a way to see exactly what to buy and what to do at every step.
 let HOTINFO = { stale: 0, newest: null };
-let HOTSETS = [], CAL = null, HOTFUNNEL = null, HOTHIDDEN = 0;
+let CAL = null, HOTFUNNEL = null, HOTHIDDEN = 0;
 /** Can this character wear the item? Class (an item for "Any" class fits all) and level. */
 const JOBWORD = { warrior: "warrior", mage: "mage", magician: "mage", bowman: "bowman", archer: "bowman", thief: "thief" };   // Mage is the class (Magician is its first job); Pirate is not out yet
 function canWear(item, c) {
@@ -190,7 +194,7 @@ function renderChars() {
   const ch = $("#citizen-host", box);
   if (ch) bindCitizenBox(ch, () => { const mc = mainChar(); if (mc) { mc.citizen = getCitizen(); save(); const sp = box.querySelector(`[data-char-main="${mc.id}"]`)?.closest(".chip")?.querySelector(".muted"); if (sp) sp.textContent = `${mc.job} Lv ${mc.level} · ${mc.citizen.town || "no town"} · grade ${mc.citizen.grade ?? 0}` + Object.entries(mc.citizen.craft || {}).filter(([, v]) => v).map(([k, v]) => ` · ${k} ${v}`).join(""); } NPCSCROLL = npcPricesFor(NPCSHOPS, getCitizen()); refresh(); });
 }
-const again = async () => { renderChars(); if (S.cat !== "Hot") return; if (HOTSETS.length) HOT = computeWays(); await renderHot(); };   // the characters changed: work the ways out again from the data already read
+const again = async () => { renderChars(); if (S.cat !== "Hot") return; HOT = null; await renderHot(); };   // the characters changed: work the ways out again from the data already read
 document.addEventListener("click", (e) => {
   const tb = /** @type {any} */ (e.target).closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
   const ce = /** @type {any} */ (e.target).closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
@@ -204,49 +208,28 @@ document.addEventListener("change", (e) => {
   if (/** @type {any} */ (e.target).id === "p-charonly") { S.charOnly = /** @type {any} */ (e.target).checked; save(); renderPicker(); return; }
   if (/** @type {any} */ (e.target).id === "ch-all") { S.showAllWays = /** @type {any} */ (e.target).checked; save(); again(); }
 });   // CAL: what the hub measured from sales and scans (sold against asked, sales a day, how long listings last)
-const hotOptions = () => ({ fee: S.fee / 100, sellQ: S.sellQ / 100, low: S.low / 100, high: S.high / 100, capital: S.capital || Infinity, top: 20, mode: S.hotMode || "steady", minP: (S.minP ?? 70) / 100, minRoi: (S.minRoi ?? 25) / 100, model: MODEL, survival: CAL?.survival, reactionMin: S.reactionMin ?? 30 });
-function computeWays() {
-  const opt = hotOptions();
-  /** @type {any[] & { funnel?: any }} */ let ways = hotWays(HOTSETS, opt);
-  const funnel = ways.funnel || null;
-  ways = ways.filter((w) => w.kind !== "flip" && genderOk(genderOf(w.item?.game_id)) && !S.hidden[w.item?.id]); ways.funnel = funnel;   /* your gender, nothing you hid */   /* plain flips (buy and resell, no scrolling) belong to the Market app */
-  // your characters: a way that scrolls gear none of your active characters can wear (class and level) is hidden
-  const act = (S.chars || []).filter((c) => c.on);
-  HOTHIDDEN = 0;
-  if (act.length && !S.showAllWays) { const keep = /** @type {any[] & { funnel?: any }} */ (ways.filter((w) => act.some((c) => canWear(w.item, c)))); HOTHIDDEN = ways.length - keep.length; keep.funnel = funnel; ways = keep; }
-  HOTFUNNEL = funnel;
-  { // kind of way and order, chosen above the list
-    const tier = S.hotTier || "all", srt = S.hotSort || "profit";
-    let k = ways; if (tier !== "all") k = k.filter((w) => w.tier === tier);
-    const key = { profit: (w) => w.profit, roi: (w) => w.roi, wins: (w) => w.stats?.pProfit ?? 0, trust: (w) => w.robust ?? -Infinity, cost: (w) => -w.invested }[srt] || ((w) => w.profit);
-    k = [...k].sort((a, b) => key(b) - key(a)); k.funnel = funnel; ways = k;
-  }
-  const older = ways.length ? [] : hotWays(HOTSETS, { ...opt, mode: "all", freshMinutes: 1e9 });       // would exist from older listings: they are gone by now
-  const times = HOTSETS.flatMap((x) => x.listings.map((l) => Date.parse(l.listed_at || 0))).filter(Boolean);
-  const win = (HOT_MODES[opt.mode] || HOT_MODES.all).minutes;
-  HOTINFO = { stale: older.length, newest: times.length ? new Date(Math.max(...times)).toISOString() : null, fresh: HOTSETS.reduce((n, x) => n + freshOnly(x.listings, win).length, 0), win };
-  return ways;
-}
-async function loadHot(onProgress) {
-  const sets = [];
-  let done = 0;
-  const one = async (it) => {
-    const slot = SLOT_OF[it.site_sub]; if (!slot) { done++; return; }
-    const [D, st] = await Promise.all([hub(`/api/listings?item_id=${it.id}`, { ttl: 60000 }), hub(`/api/item-stats?names=${encodeURIComponent(it.name)}`, { ttl: 60000 }).catch(() => ({}))]);
-    const o = Object.values(st.stats || {})[0] || {};
-    const base = Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x?.value]));
-    const scrollsByStat = {};
-    for (const stat of statsFor(slot)) scrollsByStat[stat] = usable(scrollSet({ slot, stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL }));
-    const own = CAL?.items?.[it.id], cal = CAL ? { ...(own || { perDay: null, clearDays: null, prior: true }), homogeneous: own?.category === "Scrolls", stress: own?.factor ?? CAL.priors?.Scrolls ?? CAL.priors?._all ?? 0.76 } : null;   // stress = what a sale pays as a share of the asks (the item's own, else the scrolls')
-    sets.push({ item: { id: it.id, name: it.name, category: it.site_sub, icon_url: it.icon_url, job: it.job ?? null, level: it.level ?? null }, listings: D.listings || [], maxSlots: base.slots || 7, base, scrollsByStat, cal });
-    onProgress?.(++done, ITEMMETA.length);
-  };
+// How to look at the market: the words only; the windows and tests are on the hub (hub/formulas/scroll/hot.mjs).
+const HOT_MODES = {
+  outliers: { label: "Outliers (1 hour)", hint: "Listings from the last hour that pay a high percentage. They can lose: look at the odds." },
+  steady: { label: "Steady (6 hours)", hint: "Listings from the last 6 hours that pay on every price list (6h, 24h, all) and win most of the time." },
+  all: { label: "All (1 hour)", hint: "Everything that pays on average, best average profit first." },
+};
+let HOTPLAN = null;
+/** Every scroll list the hub needs: per slot, per stat, the usable ones (the page owns the scroll catalog and your custom scrolls). */
+const scrollsBySlot = () => Object.fromEntries(Object.values(SLOT_OF).map((slot) => [slot, Object.fromEntries(statsFor(slot).map((stat) => [stat, usable(scrollSet({ slot, stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL }))]))]));
+const hotBody = () => ({
+  options: { fee: S.fee, sellQ: S.sellQ, low: S.low, high: S.high, capital: S.capital || 0, mode: S.hotMode || "steady", minP: S.minP ?? 70, minRoi: S.minRoi ?? 25, reactionMin: S.reactionMin ?? 30 },
+  filter: { tier: S.hotTier || "all", sort: S.hotSort || "profit", gender: getGender(), hidden: Object.keys(S.hidden || {}).filter((k) => S.hidden[k]).map(Number), chars: (S.chars || []).filter((c) => c.on).map((c) => ({ job: c.job, level: c.level })), showAll: !!S.showAllWays },
+  scrollsBySlot: scrollsBySlot(), sellBasis: S.sellBasis,
+});
+/** The hub reads every scanned item, searches the ways and ranks them in one request (a newer request replaces this one). */
+async function loadHot() {
   await ensureScrollMarket();
   try { CAL = await hub("/api/market-calibration", { ttl: 600000 }); } catch { CAL = null; }
-  const queue = [...ITEMMETA];
-  await Promise.all(Array.from({ length: 6 }, async () => { for (let it; (it = queue.shift()); ) { try { await one(it); } catch { done++; } } }));
-  HOTSETS = sets;
-  return computeWays();
+  const r = await scrollCalc("hot", hotBody(), { key: "hot", delay: 150 });
+  if (r === STALE) return null;
+  HOTFUNNEL = r.funnel || null; HOTHIDDEN = r.hiddenByChars || 0; HOTINFO = r.info; HOTPLAN = r.plan;
+  return r.ways;
 }
 const whereOf = (l) => [l.channel != null ? "Ch " + l.channel : null, l.room != null ? "Room " + l.room : null, /^free market\s*<\d+>$/i.test(String(l.map_name || "").trim()) ? null : l.map_name].filter(Boolean).join(" · ");
 const TIER_TEXT = { sure: ["Sure", "good", "Wins in (almost) every outcome"], steady: ["Steady", "info", "Pays on average and wins most of the time"], gamble: ["Gamble", "warn", "Pays on average but loses often: a few big wins pay for many losses"], skip: ["Skip", "bad", "Does not pay on average"] };
@@ -291,12 +274,13 @@ let HOTOPEN = -1;
 /** What to buy with the capital you set: the best risk-adjusted ways, spread out (no more than 40% in one). */
 function hotPlan(ways) {
   if (!S.capital || !ways.length) return "";
-  const plan = allocate(ways.map((w) => ({ key: w, invested: w.invested, stats: w.stats, tier: w.tier, stock: w.listing?.stock || 1 })), S.capital, { maxShare: 0.4 });
+  const plan = HOTPLAN;
+  if (!plan) return "";
   if (!plan.picks.length) return html`<p class="small muted">With ${meso(S.capital)} no sure or steady way fits.</p>`;
   return html`<section class="tile-surface pad"><h3 class="hero__name">Plan for ${meso(S.capital)}</h3>
     <p class="small muted">Sure and steady ways only, best risk-adjusted first, never more than 40% in one. Ends are treated as independent.</p>
     <div class="stat-chips"><span class="stat-chip stat-chip--good"><small>put in</small>${meso(plan.put)}</span><span class="stat-chip stat-chip--good"><small>expected profit</small>+${meso(plan.ev)}</span><span class="stat-chip"><small>typical swing</small>± ${meso(plan.sd)}</span><span class="stat-chip"><small>every one wins</small>${pct(plan.pAllProfit, 0)}</span></div>
-    <ol class="small">${plan.picks.map((p) => html`<li><b>${p.way.key.item.name}</b> ${p.units > 1 ? "× " + p.units + " " : ""}at ${meso(p.way.key.price)} → ${meso(p.way.stats.ev)} on average (${TIER_TEXT[p.way.tier]?.[0] || ""}, wins ${pct(p.way.stats.pProfit, 0)})</li>`)}</ol></section>`;
+    <ol class="small">${plan.picks.map((p) => html`<li><b>${ways[p.way].item.name}</b> ${p.units > 1 ? "× " + p.units + " " : ""}at ${meso(ways[p.way].listing.price)} → ${meso(ways[p.way].stats.ev)} on average (${TIER_TEXT[ways[p.way].tier]?.[0] || ""}, wins ${pct(ways[p.way].stats.pProfit, 0)})</li>`)}</ol></section>`;
 }
 const stateName = (stat) => (s, g) => `${s} slot${s === 1 ? "" : "s"} left, ${fmtG(stat, g)} ${STAT_LABEL[stat] || stat}`;
 function hotDetail(r) {
@@ -309,7 +293,7 @@ async function renderHot() {
   const host = $("#picker");
   keepSize(host, () => { fresh([catTabs(), tierBar(), html`<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><div class="pick-tools">${genderSelect("p-gender")}</div><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => html`<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${m.hint}">${m.label}</button>`)}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${(HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`], host); });
   if (HOT) await loadNormal(HOT.map((w) => w.item.name));
-  if (!HOT && !HOTBUSY) { HOTBUSY = true; try { HOT = await loadHot((d, n) => { const m = $("#hot-msg"); if (m) m.textContent = `Reading ${d} of ${n} items…`; }); } finally { HOTBUSY = false; } }
+  if (!HOT) { try { const got = await loadHot(); if (got === null) return; HOT = got; } catch (err) { const b = $("#hot-body"); if (b) fresh(errorBanner({ message: "The hub could not search the ways", error: err, onRetry: () => renderHot() }), b); return; } }
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
   const plan = $("#hot-plan"); if (plan) fresh(hotPlan(HOT || []), plan);
   fresh(HOT?.length ? html`<div class="mcards">${HOT.map(hotCard)}</div><p class="small muted">${HOT.length} way${HOT.length === 1 ? "" : "s"} found${HOT.length < 20 ? ": that is all the data supports right now." : "."}</p>`
@@ -354,12 +338,12 @@ function bindPicker() {
     if (id !== "hot-minp" && id !== "hot-minroi" && id !== "hot-react") return;
     const v = Number(/** @type {any} */ (e.target).value); if (!(v > 0)) return;
     if (id === "hot-minp") S.minP = v; else if (id === "hot-react") S.reactionMin = v; else S.minRoi = v;
-    save(); HOT = computeWays(); await renderHot();
+    save(); HOT = null; await renderHot();
   });
   root.addEventListener("click", async (e) => {
     const cat = /** @type {any} */ (e.target).closest("[data-cat]"), fav = /** @type {any} */ (e.target).closest("[data-fav]"), eye = /** @type {any} */ (e.target).closest("[data-eye]"), pick = /** @type {any} */ (e.target).closest(".pick");
     const hot = /** @type {any} */ (e.target).closest("[data-hot]"), hotLab = /** @type {any} */ (e.target).closest("[data-hot-lab]"), hotMode = /** @type {any} */ (e.target).closest("[data-hot-mode]");
-    if (hotMode) { S.hotMode = hotMode.dataset.hotMode; save(); HOT = computeWays(); await renderHot(); return; }
+    if (hotMode) { S.hotMode = hotMode.dataset.hotMode; save(); HOT = null; await renderHot(); return; }
     if (/** @type {any} */ (e.target).closest("[data-hot-close]")) { HOTOPEN = -1; fresh("", $("#hot-detail")); $("#hot-body")?.querySelectorAll(".hot-card.is-on").forEach((x) => x.classList.remove("is-on")); return; }
     if (hotLab && HOT) { const r = HOT[Number(hotLab.dataset.hotLab)]; if (r) { S.cat = r.item.category; S.itemId = r.item.id; S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; S.unread = null; save(); await refresh(); $("#lab")?.scrollIntoView({ behavior: "smooth" }); } return; }
     if (hot && HOT) {
@@ -415,17 +399,12 @@ async function refreshScanned() { try { ITEMMETA = (await hub("/api/scanned-item
 // ---------- the item page ----------
 const bar = (v, max) => html`<span class="mini-bar"><i ${sty(`width:${Math.max(2, Math.min(100, (v / max) * 100))}%`)}></i></span>`;
 function overviewHtml() {
-  const all = listings(), vals = all.map((l) => l.stats?.[S.stat]).filter(Number.isFinite).sort((a, b) => a - b);
-  const clean = all.filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
-  const cleanVals = clean.map((l) => l.stats?.[S.stat]).filter(Number.isFinite).sort((a, b) => a - b);
-  const counts = {};
-  for (const l of all) { if (!Number.isFinite(l.stats?.[S.stat])) continue; const k = conditionOf(l, clean, { stat: S.stat, maxSlots: S.maxSlots }).kind; counts[k] = (counts[k] || 0) + 1; }
-  const rows = [...new Set(cleanVals)].map((g) => { const p = clean.filter((l) => l.stats?.[S.stat] === g).map((l) => l.price); return { g, n: p.length, min: Math.min(...p), med: quantile(p, 0.5) }; });
-  const rng = (a) => (a.length ? gLabel(a[0]) + " – " + gLabel(a.at(-1)) : "—");
+  const ov = LAB.overview, rows = ov.ladder, counts = ov.counts, c = ov.clean;
+  const rng = (lo, hi) => (lo != null ? gLabel(lo) + " – " + gLabel(hi) : "—");
   return html`<div class="kpis">
-      <div class="kpi"><b>${rng(cleanVals)}</b><small>clean ${STAT_LABEL[S.stat] || S.stat} on sale (${cleanVals.length} listings)</small></div>
-      <div class="kpi"><b>${cleanVals.length ? gLabel(quantile(cleanVals, 0.5)) : "—"}</b><small>clean median (middle 80%: ${cleanVals.length ? gLabel(quantile(cleanVals, 0.1)) + "–" + gLabel(quantile(cleanVals, 0.9)) : "—"})</small></div>
-      <div class="kpi"><b>${rng(vals)}</b><small>whole market, every state (${vals.length})</small></div>
+      <div class="kpi"><b>${rng(c.lo, c.hi)}</b><small>clean ${STAT_LABEL[S.stat] || S.stat} on sale (${c.n} listings)</small></div>
+      <div class="kpi"><b>${c.n ? gLabel(c.median) : "—"}</b><small>clean median (middle 80%: ${c.n ? gLabel(c.p10) + "–" + gLabel(c.p90) : "—"})</small></div>
+      <div class="kpi"><b>${rng(ov.all.lo, ov.all.hi)}</b><small>whole market, every state (${ov.all.n})</small></div>
       ${Object.entries(counts).map(([k, v]) => html`<div class="kpi"><b>${v}</b><small>${k}</small></div>`)}</div>
     <div class="clean-ladder"><h3 class="small">Clean (all ${S.maxSlots} slots free) by ${STAT_LABEL[S.stat] || S.stat}: what you can buy</h3>
       ${rows.length ? html`<div class="ladder">${rows.map((r) => html`<div class="ladder__row"><span class="ladder__g">${gLabel(r.g)}</span>${bar(r.n, Math.max(...rows.map((x) => x.n)))}<span class="ladder__n">${r.n}×</span><span class="ladder__p">from ${meso(r.min)}</span><span class="ladder__m muted">median ${meso(r.med)}</span></div>`)}</div>` : html`<p class="empty">No clean listing with a readable stat yet. Scan this item.</p>`}</div>`;
@@ -438,7 +417,6 @@ const whereText = (l) => [l.listed_at ? "🕒 " + (ago(l.listed_at)) : null, l.c
 // A scroll route is about the slot, never one item: steel, adamantium, blood, dark... claws of the same level are all candidates, so the cheapest way
 // to reach a target total is looked for across every scanned item of this kind and level, with its own listings, prices and slots.
 const CMP = new Map();   // item id + stat + target -> row (kept until the data changes)
-const tick = () => new Promise((r) => setTimeout(r, 0));
 async function renderCompare(token, target) {
   const box = $("#compare-box"); if (!box || !DATA?.item) return;
   const cur = DATA.item, cat = cur.site_sub || S.cat;
@@ -448,32 +426,19 @@ async function renderCompare(token, target) {
   const peers = (CAT[cat] || []).filter((i) => (cur.level == null || i.level === cur.level) && (myJob == null || i.job === myJob) && (i.site_sub ?? mySub) === mySub && genderOk(genderOf(i.game_id)));
   if (peers.length < 2 || target == null) { fresh("", box); return; }
   fresh(tileView(`Every ${cat} at level ${cur.level ?? "?"}: cheapest to reach ${gLabel(target)} ${STAT_LABEL[S.stat] || S.stat}`, html`<p class="empty" id="cmp-msg">Comparing…</p>`, { sub: "The same routes, listings and prices as above, worked out for every variant of this slot." }), box);
-  const sc = active(), rows = [];
-  let i = 0;
+  const rows = [];
   const unscanned = peers.filter((p) => !ITEMSCANNED.has(p.id));
-  for (const it of peers.filter((p) => ITEMSCANNED.has(p.id))) {
-    if (token !== CMPTOKEN) return;
-    $("#cmp-msg") && ($("#cmp-msg").textContent = `Comparing ${++i} of ${peers.length}: ${it.name}`);
-    const key = [it.id, S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol, S.sellBasis].join("|");
-    if (!CMP.has(key)) {
-      try {
-        const [d, st] = await Promise.all([hub(`/api/listings?item_id=${it.id}`, { ttl: 60000 }), hub(`/api/item-stats?names=${encodeURIComponent(it.name)}`, { ttl: 60000 }).catch(() => ({}))]);
-        const o = Object.values(st.stats || {})[0] || {}, slots = o.slots?.value || S.maxSlots, base = Number(o[S.stat]?.value) || 0, npc = Number(o.npc_price?.value) || 0;
-        const w = withStat(d.listings || [], S.stat, base);
-        const kept = cleanListings(w.rows, { stat: S.stat, low: S.low / 100, high: S.high / 100 }).kept;
-        const mk = buildMarket(kept, { stat: S.stat, maxSlots: slots, sellQuantile: S.sellQ / 100, fee: S.fee / 100, sellFactor: sellFactorFor(it.id, it.site_sub || it.category) });
-        const strict = strictMarket(mk, { npc, scrolls: sc });
-        const buyable = preferFresh(kept, { key: (l) => (l.slots ?? l.stats?.slots) + "|" + l.stats?.[S.stat] });
-        const below = startsFromListings(buyable, { stat: S.stat }).filter((x) => x.g < target);
-        const solid = below.filter((x) => x.n >= 3);
-        const built = (solid.length ? solid : below).length ? buildCost({ starts: solid.length ? solid : below, scrolls: sc, market: strict, target, unit: 1, destroy: S.destroy / 100 }) : null;
-        const fin = cheapestAtLeast(freshOnly(kept), { stat: S.stat, target }) || cheapestAtLeast(kept, { stat: S.stat, target });
-        CMP.set(key, { id: it.id, name: it.name, icon: it.icon_url, route: built?.cost ?? null, start: built?.start?.price ?? null, finished: fin?.price ?? null, listings: kept.length });
-      } catch { CMP.set(key, { id: it.id, name: it.name, icon: it.icon_url, route: null, finished: null, listings: 0 }); }
-    }
-    rows.push({ ...CMP.get(key) });
-    await tick();
+  const scanned = peers.filter((p) => ITEMSCANNED.has(p.id));
+  $("#cmp-msg") && ($("#cmp-msg").textContent = `Comparing ${scanned.length} of ${peers.length} variants on the hub…`);
+  const key = [scanned.map((p) => p.id).join(","), S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol, S.sellBasis, S.maxSlots].join("|");
+  if (!CMP.has(key)) {
+    try {
+      const r = await scrollCalc("compare", { settings: labSettings(), scrolls: active(), peerIds: scanned.map((p) => p.id), target }, { key: "compare", delay: 150 });
+      if (r === STALE) return;
+      CMP.set(key, r.rows);
+    } catch (err) { if (token === CMPTOKEN) fresh(errorBanner({ message: "Could not compare the variants", error: err }), box); return; }
   }
+  rows.push(...CMP.get(key).map((x) => ({ ...x })));
   if (token !== CMPTOKEN) return;
   for (const u of unscanned) rows.push({ id: u.id, name: u.name, icon: u.icon_url, route: null, finished: null, start: null, listings: 0, how: "not scanned yet" });
   for (const r of rows) { r.best = Math.min(r.route ?? Infinity, r.finished ?? Infinity); r.how = r.how || (r.best === Infinity ? "—" : r.route != null && r.route <= (r.finished ?? Infinity) ? "scroll it" : "buy it finished"); }
@@ -547,22 +512,17 @@ document.addEventListener("click", async (e) => { const b = /** @type {any} */ (
 function renderLab() { return keepPosition(document.body, renderLabNow); }
 function renderLabNow() {
   const host = $("#lab");
-  const m = market(), unit = unitOf(), sc = active();
-  const gs = m.cells.map((c) => c.g), top = gs.length ? Math.max(...gs) : 0, lo = gs.length ? Math.min(...gs) : 0;
-  const target = S.target ?? Math.min(top, lo + 4 * (unit === 0.01 ? 0.01 : 1));
-  // what you can BUY: the last hour's listings of each state; a state with none that recent falls back to older ones (marked as maybe gone)
-  const buyable = preferFresh(listings(), { key: (l) => (l.slots ?? l.stats?.slots) + "|" + l.stats?.[S.stat] });
-  const allStarts = startsFromListings(buyable, { stat: S.stat });
-  const startsFor = (t) => allStarts.filter((x) => x.g < t);   // every state on sale below the target: a +30 with two listings can beat a +29 that needs more scrolls
-  const one = (t) => ({ target: t, built: buildCost({ starts: startsFor(t), scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc }), target: t, unit, destroy: S.destroy / 100 }), finished: cheapestAtLeast(freshOnly(listings()), { stat: S.stat, target: t }) || cheapestAtLeast(listings(), { stat: S.stat, target: t }) });
-  const cur = one(target);
+  if (!LAB) { fresh(errorBanner({ message: "The hub could not work this item out", onRetry: () => refresh() }), host); return; }
+  const m = { cells: LAB.cells }, unit = unitOf(), sc = active();
+  const target = LAB.route.target;
+  const cur = { target, built: LAB.route.built, finished: LAB.route.finished };
   const slotStats = statsFor(slotOf());
   const verdict = !cur.built && !cur.finished ? "Not reachable from the listings seen." : !cur.finished ? "Scrolling is the only way: nobody lists one finished." : !cur.built ? "Buying finished is the only way." : cur.built.cost < cur.finished.price ? `Scrolling saves ${meso(cur.finished.price - cur.built.cost)}.` : `Buying finished saves ${meso(cur.built.cost - cur.finished.price)}.`;
   const good = cur.built && cur.finished ? cur.built.cost < cur.finished.price : !!cur.built;
-  const maxGain = sc.length ? Math.max(...sc.map((x) => x.gain)) * S.maxSlots : 0;
+  const maxGain = LAB.route.maxGain;
   const why = cur.built && cur.built.cost > 1e9 ? html`<p class="small neg">That is huge because the target is far above what the clean items have: ${S.maxSlots} slots can add at most ${gLabel(maxGain)} even if every scroll passes, and the risky scrolls usually fail, so many items are burned on the way.</p>` : "";
   const best = cur.built?.cheapestNow;
-  const cleanCells = m.cells.filter((c) => c.s === S.maxSlots), cleanLo = cleanCells.length ? Math.min(...cleanCells.map((c) => c.g)) : null, cleanHi = cleanCells.length ? Math.max(...cleanCells.map((c) => c.g)) : null;
+  const cleanLo = LAB.route.cleanLo, cleanHi = LAB.route.cleanHi;
   fresh([tileView(`Market: ${DATA?.item?.name || "this item"}`, overviewHtml(), { sub: "What the clean ones look like and what is on sale, from every listing kept." }), tileView(`Cheapest route: ${DATA?.item?.name || "this item"} to ${gLabel(target)} ${STAT_LABEL[S.stat] || S.stat}`, html`<div class="form-row">
         <label class="field"><span class="field__label">Stat to scroll</span><select id="b-stat">${slotStats.map((s) => html`<option value="${s}" ?selected=${s === S.stat}>${STAT_LABEL[s] || s}</option>`)}</select></label>
         <label class="field"><span class="field__label">Target total (at least) · clean ${cleanLo != null ? gLabel(cleanLo) + "–" + gLabel(cleanHi) : "?"}</span><input id="b-target" type="number" value="${target}" step="${unit}" min=${cleanLo ?? nothing}></label>
@@ -571,23 +531,15 @@ function renderLabNow() {
       ${sc.length ? "" : html`<p class="empty">No usable scroll for ${STAT_LABEL[S.stat] || S.stat} on this slot yet: its gain or price is unknown. Enter them under “Scrolls & rules” below (nothing is guessed).</p>`}
       <div class="route-cards">
         <div class="rcard"><small>Scroll route</small><b>${cur.built ? (cur.built.cost < 0 ? "profit " + meso(-cur.built.cost) : meso(cur.built.cost)) : "—"}</b><span>expected net cost${cur.built?.limited ? " · sells only when slots are used up" : ""}</span></div>
-        <div class="rcard"><small>Buy it finished</small><b>${cur.finished ? meso(cur.finished.price) : "—"}</b><span>${cur.finished ? (stateLabel(cur.finished.slots ?? cur.finished.stats.slots, cur.finished.stats[S.stat])) + whereText(cur.finished) + (isFresh(cur.finished) ? "" : " · ⚠ listed over an hour ago: may be gone") : "nobody lists one"}</span></div>
+        <div class="rcard"><small>Buy it finished</small><b>${cur.finished ? meso(cur.finished.price) : "—"}</b><span>${cur.finished ? (stateLabel(cur.finished.slots ?? cur.finished.stats.slots, cur.finished.stats[S.stat])) + whereText(cur.finished) + (LAB.route.finishedFresh ? "" : " · ⚠ listed over an hour ago: may be gone") : "nobody lists one"}</span></div>
         <div class="rcard rcard--verdict ${good ? "is-good" : "is-bad"}"><small>Verdict</small><b>${verdict}</b>${best && cur.built && best.cost < cur.built.cost ? html`<span>The cheapest listing right now gets you there for about ${meso(best.cost)}.</span>` : ""}</div>
         <div class="rcard" title="${FORECAST_TITLE}"><small>This item in 30 days</small><b>${forecastView(FC)}</b></div>
         <div class="rcard"><small>Start from</small><b>${cur.built ? meso(cur.built.start.price) : "—"}</b><span>${cur.built ? (stateLabel(cur.built.start.s, cur.built.start.g)) : ""}</span></div>
       </div>${why}
-      ${cur.built ? (() => { const tb = routeTable(cur.built); const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; return planView({ summary: routeSummary(tb, { start: cur.built.start.price, cost: cur.built.cost, batch: S.batch || 5 }), tree: stepsView(tb, { state: nm }) }); })() : ""}
+      ${cur.built ? (() => { const tb = cur.built.table; if (!tb) return ""; const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; return planView({ summary: routeSummary(tb, { start: cur.built.start.price, cost: cur.built.cost, batch: S.batch || 5 }), tree: stepsView(tb, { state: nm }) }); })() : ""}
       <details class="more"><summary>Every target the market shows: what it costs to make and what it sells for</summary><div id="ladder"></div></details>`,
       { sub: "Start from the best clean (or part-scrolled) listing, scroll slot by slot, sell what fails, buy again if needed. Each column is one slot." })], host);
-  const targets = [...new Set(m.cells.map((c) => c.g))].sort((a, b) => a - b).filter((g) => g > lo);
-  const ladder = targets.map((t) => {
-    const r = one(t);
-    // making it yourself and SELLING it: what the finished state sells for (after the fee), the margin over the cost to make it, how often one try finishes, and the mesos a try ties up
-    const sell = m.price(0, t).value ?? null, rt = r.built ? (() => { try { return routeTable(r.built); } catch { return null; } })() : null;
-    const startCell = r.built ? m.cells.find((c) => c.s === r.built.start.s && c.g === r.built.start.g) : null;
-    return { target: t, scroll: r.built?.cost ?? null, finished: r.finished?.price ?? null, best: r.built && r.finished ? (r.built.cost < r.finished.price ? "scroll" : "buy finished") : r.built ? "scroll" : r.finished ? "buy finished" : "—", saving: r.built && r.finished ? r.finished.price - r.built.cost : null,
-      sell, margin: sell != null && r.built ? sell - r.built.cost : null, marginPct: sell != null && r.built && r.built.cost > 0 ? (sell - r.built.cost) / r.built.cost : null, chance: rt ? rt.done : null, capital: r.built ? r.built.start.price + (rt?.spend ?? 0) : null, startN: startCell?.n ?? null };
-  });
+  const ladder = LAB.ladder;
   const drawLadder = () => paint(tableView({ columns: [{ key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) }, { key: "scroll", label: "Scroll route", num: true, cell: (r) => (r.scroll == null ? "—" : r.scroll < 0 ? html`<span class="pos">profit ${meso(-r.scroll)}</span>` : meso(r.scroll)) }, { key: "finished", label: "Buy finished", num: true, cell: (r) => meso(r.finished) }, { key: "best", label: "Cheaper" }, { key: "saving", label: "Saving (scroll)", num: true, cell: (r) => (r.saving == null ? "—" : toned(r.saving, meso(r.saving))) },
     { key: "sell", label: "Sells for (after fee)", num: true, cell: (r) => (r.sell == null ? "—" : meso(r.sell)) },
     { key: "margin", label: "Margin if you make and sell it", num: true, cell: (r) => (r.margin == null ? "—" : toned(r.margin, html`${meso(r.margin)}${r.marginPct != null ? html` <small>(${pct(r.marginPct, 0)})</small>` : nothing}`)) },
@@ -596,25 +548,18 @@ function renderLabNow() {
     { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? html`<span class="neg" title=${`Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat`}>${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }), $("#ladder"));
   drawLadder(); bindSort($("#ladder"), sorts.ladder, drawLadder);
   $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(/** @type {any} */ (e.target).value) || 5)); save(); keepPlace(() => renderLab(), e.target); });
-  $("#b-target").addEventListener("change", (e) => { S.target = Number(/** @type {any} */ (e.target).value); save(); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
-  $("#b-unread")?.addEventListener("change", (e) => { S.unread = /** @type {any} */ (e.target).value === "" ? null : Number(/** @type {any} */ (e.target).value); save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  $("#b-target").addEventListener("change", async (e) => { S.target = Number(/** @type {any} */ (e.target).value); save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
+  $("#b-unread")?.addEventListener("change", async (e) => { S.unread = /** @type {any} */ (e.target).value === "" ? null : Number(/** @type {any} */ (e.target).value); save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
   $("#b-stat").addEventListener("change", async (e) => { S.stat = /** @type {any} */ (e.target).value; S.target = null; S.unread = null; save(); await keepPlace(refreshNow, e.target); });
 
   // merching: cards for the best listings, the full table underneath
-  const clean = listings().filter((l) => (l.slots ?? l.stats?.slots) === S.maxSlots);
-  const strict = strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc });   // a failed scroll is only resold where the market really lists that state
-  const ranked = merchRank({ listings: freshOnly(listings(), ageMinutes()), scrolls: sc, market: strict, stat: S.stat, unit, destroy: S.destroy / 100, capital: S.capital || Infinity }).slice(0, 300);
-  const rows = ranked.map((r) => {
-    const c = m.cells.find((x) => x.s === r.s && x.g === r.g);
-    const l = listings().find((x) => x.price === r.price && (x.slots ?? x.stats?.slots) === r.s && x.stats?.[S.stat] === r.g && (x.listed_at ?? null) === (r.listed_at ?? null)) || {};
-    return { ...r, vsMedian: c?.median ? r.price / c.median : null, channel: l.channel ?? null, room: l.room ?? null, shop: l.shop ?? null, shop_title: l.shop_title ?? null, map_name: l.map_name ?? null, sig: l.sig ?? null, was: l.was ?? null, stats: l.stats ?? {}, slotsLeft: l.slots ?? l.stats?.slots ?? null };
-  });
+  const rows = LAB.merch;
   // every stat this listing shows (accuracy, crit, slots, attack, magic attack...): a listing below its usual value is explained by these
   const STAT_NAMES = { slots: "Slots", watk: "W.ATK", matk: "M.ATK", luk: "LUK", dex: "DEX", str: "STR", int: "INT", acc: "ACC", avoid: "AVOID", critRate: "Crit rate", critDamage: "Crit DMG", wdef: "W.DEF", mdef: "M.DEF", speed: "Speed", jump: "Jump", req_level: "Req Lv" };
   const statLine = (r) => Object.keys(STAT_NAMES).filter((k) => Number.isFinite(r.stats?.[k]) && r.stats[k] !== 0).map((k) => `${STAT_NAMES[k]} ${(String(r.stats[k]))}`).join(" · ");
   const cardHtml = (r, i) => html`<article class="mcard" data-i="${i}">
       <header class="mcard__top"><b class="mcard__price">${meso(r.price)}</b><span class="mcard__profit ${r.profit >= 0 ? "pos" : "neg"}">${r.profit >= 0 ? "+" : ""}${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
-      <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${STAT_LABEL[S.stat] || S.stat}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${conditionOf({ slots: r.s, stats: { [S.stat]: r.g } }, clean, { stat: S.stat, maxSlots: S.maxSlots }).kind}</span>${r.vsMedian != null ? html`<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
+      <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${STAT_LABEL[S.stat] || S.stat}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${r.kind}</span>${r.vsMedian != null ? html`<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
       <div class="mcard__stats small">${statLine(r) || html`<span class="muted">no stats saved for this listing</span>`}</div>
       <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${r.firstTier || "lesser"}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + (r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted" title="The market takes 3% of every sale">→ sells for ~${meso(r.gross / 0.97)}, you receive ~${meso(r.gross)} after the 3% tax</span></div>
       <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>= you get ~${meso(r.gross)}</span></div>
@@ -642,17 +587,18 @@ function renderLabNow() {
   drawM(); bindSort($("#merch-table"), sorts.merch, drawM);
   host.onclick = async (e) => {
     const plan = /** @type {any} */ (e.target).closest("[data-plan]"), gone = /** @type {any} */ (e.target).closest("[data-gone]");
-    if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) { const tb = policyTable({ s: r.s, g: r.g, scrolls: sc, market: strict, unit, destroy: S.destroy / 100, price: r.price }); const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; fresh(tileView(`Plan for the ${meso(r.price)} listing`, planView({ summary: merchSummary(tb, { price: r.price, stat: nm }), tree: stepsView(tb, { state: nm }) }), { sub: `${(nm(r.s, r.g))}.` }), $("#merch-plan")); } }
+    if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) { const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; fresh(skeletonTable({ rows: 4, cols: 3, label: "Working out the steps" }), $("#merch-plan")); try { const tb = (await scrollCalc("policy", labBody({ s: r.s, g: r.g, price: r.price }), { key: "policy" })).table; if (tb) fresh(tileView(`Plan for the ${meso(r.price)} listing`, planView({ summary: merchSummary(tb, { price: r.price, stat: nm }), tree: stepsView(tb, { state: nm }) }), { sub: `${(nm(r.s, r.g))}.` }), $("#merch-plan")); } catch (err) { fresh(errorBanner({ error: err }), $("#merch-plan")); } } }
     if (gone) { const r = rows[Number(gone.dataset.gone)]; if (r?.sig) { await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: r.sig, price: r.price, reason: "unavailable", detail: { shop: r.shop, channel: r.channel, room: r.room, state: stateLabel(r.s, r.g) } }); await refresh(); } }
   };
-  $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(/** @type {any} */ (e.target).value) || 60)); S.ageUnit = "min"; save(); keepPlace(() => renderLab(), e.target); });
+  $("#m-age").addEventListener("change", async (e) => { S.ageValue = Math.max(1, Math.min(60, Number(/** @type {any} */ (e.target).value) || 60)); S.ageUnit = "min"; save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
 
   // every choice at one state, side by side: nothing is ruled out in advance
   addTo(host, tileView("Every option at one state", html`<p class="small muted">Pick slots left and the gain so far: the value of selling as it is and of each scroll once (then playing on the best way), from the market and scroll prices above. The best row is what the plan does.</p>
     <div class="filters"><label class="field"><span class="field__label">Slots left</span><input id="opt-s" type="number" min="0" max="12" value="${S.optS ?? S.maxSlots}"></label><label class="field"><span class="field__label">Gain so far</span><input id="opt-g" type="number" min="0" max="200" value="${S.optG ?? 0}"></label></div><div id="opt-out"></div>`));
-  const drawOpt = () => {
+  const drawOpt = async () => {
     const s0 = Number($("#opt-s").value) || 0, g0 = Number($("#opt-g").value) || 0; S.optS = s0; S.optG = g0;
-    const rows = optionTable({ s: s0, g: g0, scrolls: sc, market: strictMarket(m, { npc: Number(BASE.npc_price) || 0, scrolls: sc }), unit, destroy: S.destroy / 100 });
+    let rows = [];
+    try { const r = await scrollCalc("options", labBody({ s: s0, g: g0 }), { key: "options", delay: 150 }); if (r === STALE) return; rows = r.rows; } catch (err) { fresh(errorBanner({ error: err }), $("#opt-out")); return; }
     paint(tableView({ columns: [
       { key: "action", label: "Option", cell: (r) => (r.action === "sell" ? "Sell as it is" : html`${r.scroll.label || r.scroll.tier}${r.best ? html` ${badge("best", "good")}` : nothing}`), value: (r) => r.value * 0 + (r.action === "sell" ? "0" : r.scroll.tier) },
       { key: "price", label: "Scroll price", num: true, cell: (r) => (r.action === "sell" ? "" : meso(r.spend)), value: (r) => r.spend },
@@ -692,8 +638,8 @@ function assumptionsHtml() {
     <p class="small muted">${CLEAN.removed.length ? `${CLEAN.removed.length} listing(s) hidden as mistakes: ${CLEAN.removed.slice(0, 4).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${CLEAN.removed.length > 4 ? ", …" : ""}.` : "No listing was hidden as a mistake."}</p>`;
 }
 function bindAssumptions() {
-  const num = (id, key) => $(id).addEventListener("change", (e) => { S[key] = Number(/** @type {any} */ (e.target).value) || 0; save(); recompute(); keepPlace(() => renderLab(), e.target); });
-  $("#f-basis").addEventListener("change", (e) => { S.sellBasis = /** @type {any} */ (e.target).value; save(); recompute(); keepPlace(() => renderLab(), e.target); });
+  const num = (id, key) => $(id).addEventListener("change", async (e) => { S[key] = Number(/** @type {any} */ (e.target).value) || 0; save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
+  $("#f-basis").addEventListener("change", async (e) => { S.sellBasis = /** @type {any} */ (e.target).value; save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
   num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
 }
 function renderScrollRules() {
