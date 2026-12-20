@@ -1,4 +1,5 @@
 // Scroll Lab page: characters, Hot, picker and scanning (split from main.mjs).
+import { itemLink } from "/shared/js/item-link.mjs";
 import "./sl-state.mjs";
 import { scrollCalc, STALE } from "./scroll-api.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
@@ -145,7 +146,7 @@ function hotPlan(ways) {
 const stateName = (stat) => (s, g) => `${s} slot${s === 1 ? "" : "s"} left, ${fmtG(stat, g)} ${STAT_LABEL[stat] || stat}`;
 function hotDetail(r) {
   const l = r.listing || {};
-  return html`<section class="tile-surface pad hot-detail"><header class="hot-detail__top"><span class="hot-head">${iconOf(r.item, "pick-icon--big")}<h3 class="hero__name">${r.item.name}: ${STAT_LABEL[r.stat] || r.stat}</h3></span><span class="cluster"><button type="button" class="btn btn--sm" data-hot-lab="${HOT.indexOf(r)}" title="Open this item in the lab with this stat">Open in the lab</button><button type="button" class="btn btn--sm btn--ghost" data-hot-close>Close</button></span></header>
+  return html`<section class="tile-surface pad hot-detail"><header class="hot-detail__top"><span class="hot-head">${iconOf(r.item, "pick-icon--big")}<h3 class="hero__name">${itemLink(r.item)}: ${STAT_LABEL[r.stat] || r.stat}</h3></span><span class="cluster"><button type="button" class="btn btn--sm" data-hot-lab="${HOT.indexOf(r)}" title="Open this item in the lab with this stat">Open in the lab</button><button type="button" class="btn btn--sm btn--ghost" data-hot-close>Close</button></span></header>
     ${planView({ buy: html`<p>The listing at <b>${meso(r.price)}</b>: ${stateName(r.stat)(r.s, r.g)}.<br><span class="muted">🕒 listed ${ago(l.listed_at)} · 📍 ${whereOf(l) || "place unknown"} · 👤 ${l.shop || "seller unknown"}${l.shop_title ? ` · 🏪 “${(l.shop_title)}”` : ""}</span></p>`, summary: merchSummary(r.table, { price: r.price, stat: stateName(r.stat), salesSeen: r.salesSeen }), tree: stepsView(r.table, { state: stateName(r.stat) }) })}</section>`;
 }
 async function renderHot() {

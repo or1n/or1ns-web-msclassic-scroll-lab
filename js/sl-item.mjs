@@ -10,6 +10,7 @@ import { meso, pct, ago, bindSort } from "/shared/js/bento.mjs";
 import { html, svg, nothing, draw as paint, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
 import { tileView, badge } from "/shared/js/parts.mjs";
+import { itemLink } from "/shared/js/item-link.mjs";
 import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { genderOf, genderOk } from "/shared/js/gender.mjs";
@@ -67,7 +68,7 @@ async function renderCompare(token, target) {
   for (const r of rows) { r.best = Math.min(r.route ?? Infinity, r.finished ?? Infinity); r.how = r.how || (r.best === Infinity ? "—" : r.route != null && r.route <= (r.finished ?? Infinity) ? "scroll it" : "buy it finished"); }
   rows.sort((a, b) => a.best - b.best);
   fresh(html`${tileView(`Every ${cat} at level ${cur.level ?? "?"}: cheapest to reach ${gLabel(target)} ${STAT_LABEL[S.stat] || S.stat}`, tableView({ columns: [
-    { key: "name", label: "Item", cell: (r) => html`<span class="tt-row-icon">${iconView({ icon_url: r.icon })}<b>${r.name}</b>${r.id === cur.id ? html` <span class="badge badge--good">open</span>` : nothing}</span>`, value: (r) => r.name },
+    { key: "name", label: "Item", cell: (r) => html`<span class="tt-row-icon">${iconView({ icon_url: r.icon })}<b>${itemLink({ name: r.name })}</b>${r.id === cur.id ? html` <span class="badge badge--good">open</span>` : nothing}</span>`, value: (r) => r.name },
     { key: "best", label: "Cheapest", num: true, cell: (r) => (r.best === Infinity ? "—" : html`<b>${meso(r.best)}</b>`) },
     { key: "how", label: "How" },
     { key: "route", label: "Scroll route", num: true, cell: (r) => (r.route != null ? meso(r.route) : "—") },
@@ -83,7 +84,7 @@ function drawRoutes(all, cur) {
   const box = $("#routes-box"); if (!box) return;
   const rows = all.filter((x) => x.route != null || x.finished != null);
   const draw = () => paint(tableView({ columns: [
-    { key: "name", label: "Item", cell: (r) => html`<span class="tt-row-icon">${iconView({ icon_url: r.icon })}<b>${r.name}</b>${r.id === cur.id ? html` <span class="badge badge--good">open</span>` : nothing}</span>`, value: (r) => r.name },
+    { key: "name", label: "Item", cell: (r) => html`<span class="tt-row-icon">${iconView({ icon_url: r.icon })}<b>${itemLink({ name: r.name })}</b>${r.id === cur.id ? html` <span class="badge badge--good">open</span>` : nothing}</span>`, value: (r) => r.name },
     { key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) },
     { key: "verdict", label: "Cheaper" },
     { key: "route", label: "Make it", num: true, cell: (r) => (r.route == null ? "—" : meso(r.route)) },
