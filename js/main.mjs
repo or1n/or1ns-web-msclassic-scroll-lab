@@ -46,7 +46,7 @@ const save = () => {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* storage blocked */ }
   prefs.save(S);   // hub copy per profile, 700 ms after the last change
 };
-const sorts = { merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
+const sorts = { routes: { key: "target", dir: 1 }, gaps: { key: "gap", dir: -1 }, merch: { key: "profit", dir: -1 }, cells: { key: "s", dir: 1 }, ladder: { key: "target", dir: 1 }, scrolls: { key: "label", dir: 1 } };
 const status = (t) => { $("#status").textContent = t; };
 const CATS = ["Claw", "Dagger", "Bow", "Crossbow", "Spear", "Polearm", "One-Handed Sword", "One-Handed Axe", "One-Handed Blunt Weapon", "Two-Handed Sword", "Two-Handed Axe", "Two-Handed Blunt Weapon", "Wand", "Staff", "Gloves", "Earring", "Cape", "Hat", "Top", "Bottom", "Overall", "Shoes", "Shield"];
 const SLOT_OF = { Dagger: "dagger", Bow: "bow", Crossbow: "crossbow", Spear: "spear", Polearm: "polearm", "One-Handed Sword": "ohsword", "One-Handed Axe": "ohaxe", "One-Handed Blunt Weapon": "ohblunt", "Two-Handed Sword": "thsword", "Two-Handed Axe": "thaxe", "Two-Handed Blunt Weapon": "thblunt", Wand: "wand", Staff: "staff", Shield: "shield", Claw: "claw", Gloves: "gloves", Earring: "earring", Cape: "cape", Hat: "hat", Top: "top", Bottom: "bottom", Overall: "overall", Shoes: "shoes" };
@@ -399,13 +399,13 @@ async function refreshScanned() { try { ITEMMETA = (await hub("/api/scanned-item
 // ---------- the item page ----------
 const bar = (v, max) => html`<span class="mini-bar"><i ${sty(`width:${Math.max(2, Math.min(100, (v / max) * 100))}%`)}></i></span>`;
 function overviewHtml() {
-  const ov = LAB.overview, rows = ov.ladder, counts = ov.counts, c = ov.clean;
+  const ov = LAB.overview, rows = ov.ladder, c = ov.clean;
   const rng = (lo, hi) => (lo != null ? gLabel(lo) + " – " + gLabel(hi) : "—");
   return html`<div class="kpis">
       <div class="kpi"><b>${rng(c.lo, c.hi)}</b><small>clean ${STAT_LABEL[S.stat] || S.stat} on sale (${c.n} listings)</small></div>
       <div class="kpi"><b>${c.n ? gLabel(c.median) : "—"}</b><small>clean median (middle 80%: ${c.n ? gLabel(c.p10) + "–" + gLabel(c.p90) : "—"})</small></div>
       <div class="kpi"><b>${rng(ov.all.lo, ov.all.hi)}</b><small>whole market, every state (${ov.all.n})</small></div>
-      ${Object.entries(counts).map(([k, v]) => html`<div class="kpi"><b>${v}</b><small>${k}</small></div>`)}</div>
+      ${ov.conditions.map((x) => html`<div class="kpi" title=${`cheapest ${meso(x.min)}, median ${meso(x.median)}`}><b>${x.n}</b><small>${x.kind} · from ${meso(x.min)}</small></div>`)}</div>
     <div class="clean-ladder"><h3 class="small">Clean (all ${S.maxSlots} slots free) by ${STAT_LABEL[S.stat] || S.stat}: what you can buy</h3>
       ${rows.length ? html`<div class="ladder">${rows.map((r) => html`<div class="ladder__row"><span class="ladder__g">${gLabel(r.g)}</span>${bar(r.n, Math.max(...rows.map((x) => x.n)))}<span class="ladder__n">${r.n}×</span><span class="ladder__p">from ${meso(r.min)}</span><span class="ladder__m muted">median ${meso(r.med)}</span></div>`)}</div>` : html`<p class="empty">No clean listing with a readable stat yet. Scan this item.</p>`}</div>`;
 }
@@ -433,12 +433,13 @@ async function renderCompare(token, target) {
   const key = [scanned.map((p) => p.id).join(","), S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol, S.sellBasis, S.maxSlots].join("|");
   if (!CMP.has(key)) {
     try {
-      const r = await scrollCalc("compare", { settings: labSettings(), scrolls: active(), peerIds: scanned.map((p) => p.id), target }, { key: "compare", delay: 150 });
+      const r = await scrollCalc("compare", { settings: labSettings(), scrolls: active(), peerIds: scanned.map((p) => p.id), target, targets: [...new Set([target, ...LAB.ladder.map((x) => x.target).filter((x) => x >= target - 3 && x <= target + 4)])].slice(0, 12) }, { key: "compare", delay: 150 });
       if (r === STALE) return;
       CMP.set(key, r.rows);
     } catch (err) { if (token === CMPTOKEN) fresh(errorBanner({ message: "Could not compare the variants", error: err }), box); return; }
   }
-  rows.push(...CMP.get(key).map((x) => ({ ...x })));
+  const all = CMP.get(key);
+  rows.push(...all.filter((x) => x.target === target).map((x) => ({ ...x })));
   if (token !== CMPTOKEN) return;
   for (const u of unscanned) rows.push({ id: u.id, name: u.name, icon: u.icon_url, route: null, finished: null, start: null, listings: 0, how: "not scanned yet" });
   for (const r of rows) { r.best = Math.min(r.route ?? Infinity, r.finished ?? Infinity); r.how = r.how || (r.best === Infinity ? "—" : r.route != null && r.route <= (r.finished ?? Infinity) ? "scroll it" : "buy it finished"); }
@@ -453,6 +454,25 @@ async function renderCompare(token, target) {
     { key: "listings", label: "Listings", num: true },
   ], rows, sort: { key: "best", dir: 1 } }), { sub: "The same routes, listings and prices as above, worked out for every variant of this slot." })}${unscanned.length ? html`<p class="small"><button type="button" class="btn btn--sm btn--primary" id="cmp-scan">Scan the ${unscanned.length} variant${unscanned.length === 1 ? "" : "s"} not scanned yet</button> <span class="muted">to include ${unscanned.map((u) => u.name).join(", ")}</span></p>` : nothing}`, box);
   $("#cmp-scan")?.addEventListener("click", () => scan(unscanned.map((u) => u.id), "the other variants of this slot"));
+  drawRoutes(all, cur);
+}
+/** The workbook's Claw routes and Self-vs-buy tables: every variant x every target, make it or buy it finished, how often a try finishes, capital per try. */
+function drawRoutes(all, cur) {
+  const box = $("#routes-box"); if (!box) return;
+  const rows = all.filter((x) => x.route != null || x.finished != null);
+  const draw = () => paint(tableView({ columns: [
+    { key: "name", label: "Item", cell: (r) => html`<span class="tt-row-icon">${iconView({ icon_url: r.icon })}<b>${r.name}</b>${r.id === cur.id ? html` <span class="badge badge--good">open</span>` : nothing}</span>`, value: (r) => r.name },
+    { key: "target", label: "Target", num: true, cell: (r) => gLabel(r.target) },
+    { key: "verdict", label: "Cheaper" },
+    { key: "route", label: "Make it", num: true, cell: (r) => (r.route == null ? "—" : meso(r.route)) },
+    { key: "finished", label: "Buy finished", num: true, cell: (r) => (r.finished == null ? "—" : meso(r.finished)) },
+    { key: "saving", label: "You save", num: true, cell: (r) => (r.saving == null ? "—" : toned(r.saving, meso(r.saving))) },
+    { key: "chance", label: "A try finishes", num: true, cell: (r) => (r.chance == null ? "—" : pct(r.chance, 0)) },
+    { key: "capital", label: "Mesos tied up per try", num: true, cell: (r) => (r.capital == null ? "—" : meso(r.capital)) },
+    { key: "steps", label: "Scrolls, in order", cell: (r) => (r.steps?.length ? r.steps.join(" → ") : "—"), value: (r) => (r.steps || []).join(",") },
+  ], rows, sort: sorts.routes }), $("#routes-table"));
+  fresh(tileView("Routes and self vs buy: every variant, every target", html`<div id="routes-table"></div>`, { sub: "Make it yourself (buy a start, scroll, resell failures) or buy it finished, for each variant of this slot and several targets." }), box);
+  draw(); bindSort($("#routes-table"), sorts.routes, draw);
 }
 let CMPTOKEN = 0;
 
@@ -560,6 +580,7 @@ function renderLabNow() {
   const cardHtml = (r, i) => html`<article class="mcard" data-i="${i}">
       <header class="mcard__top"><b class="mcard__price">${meso(r.price)}</b><span class="mcard__profit ${r.profit >= 0 ? "pos" : "neg"}">${r.profit >= 0 ? "+" : ""}${meso(r.profit)} <small>(${pct(r.roi, 0)})</small></span></header>
       <div class="mcard__chips"><span class="stat-chip stat-chip--good"><small>${STAT_LABEL[S.stat] || S.stat}</small>${gLabel(r.g)}</span><span class="stat-chip"><small>slots</small>${r.s}</span><span class="badge badge--muted">${r.kind}</span>${r.vsMedian != null ? html`<span class="badge ${r.vsMedian < 0.5 ? "badge--warn" : "badge--muted"}" title="Price against the median of the same state">${Math.round(r.vsMedian * 100)}% of usual</span>` : ""}</div>
+      ${r.trade ? html`<div class="mcard__chips"><span class="badge badge--${r.trade.tier === "sure" ? "good" : r.trade.tier === "steady" ? "info" : "warn"}" title="How often this plan ends with a profit">wins ${pct(r.trade.pProfit, 0)}</span><span class="badge badge--muted" title="Worst and best ending, counting the purchase and every scroll">worst ${meso(r.trade.worst)} · best ${meso(r.trade.best)}</span><span class="badge badge--muted" title="Price plus the scrolls you expect to use">capital ${meso(r.trade.invested)}</span>${r.trade.sellDays != null ? html`<span class="badge badge--muted" title="How long a sale at this price waits, from the hub's sales">~${r.trade.sellDays < 1 ? Math.round(r.trade.sellDays * 24) + " h" : r.trade.sellDays.toFixed(1) + " d"} to sell</span>` : nothing}</div>` : nothing}
       <div class="mcard__stats small">${statLine(r) || html`<span class="muted">no stats saved for this listing</span>`}</div>
       <div class="mcard__plan"><img class="scroll-ico" src="/shared/assets/app-icons/sc-${r.firstTier || "lesser"}.png" alt="" width="20" height="20"><span>${r.firstScroll ? "First: " + (r.firstScroll) : r.action === "sell" ? "Sell as it is" : "—"}</span><span class="muted" title="The market takes 3% of every sale">→ sells for ~${meso(r.gross / 0.97)}, you receive ~${meso(r.gross)} after the 3% tax</span></div>
       <div class="mcard__math"><span>bought ${meso(r.price)}</span><span>+ scrolls ~${meso(r.spend)}</span><span>= in ${meso(r.price + r.spend)}</span><span>sale ~${meso(r.gross / 0.97)}</span><span>− 3% tax</span><span>= you get ~${meso(r.gross)}</span></div>
@@ -568,7 +589,7 @@ function renderLabNow() {
     </article>`;
   addTo(host, html`<div id="history-box"></div>`);
   renderHistory();
-  addTo(host, html`<div id="compare-box"></div>`);
+  addTo(host, html`<div id="compare-box"></div><div id="routes-box"></div>`);
   renderCompare(++CMPTOKEN, target);
   addTo(host, tileView(`Merching ${DATA?.item?.name || ""}: which listings to buy`, html`${S.fee ? "" : html`<p class="small muted">Every sale pays the 3% meso tax of the market (trades, Free Market shops and NX stalls alike). The seller gets 97%; what you pay as a buyer is unchanged.</p>`}
       <div class="form-row"><label class="field"><span class="field__label">Listed within (min, 60 max)</span><input id="m-age" type="number" min="1" max="60" value="${ageMinutes()}" ${sty("width:5rem")} aria-label="Minutes"></label></div>
@@ -576,11 +597,17 @@ function renderLabNow() {
       <div class="mcards">${rows.length ? rows.slice(0, 12).map(cardHtml) : html`<p class="empty">No listing from the last hour has a positive expected profit with these assumptions. Older listings are gone or sniped, so scan again for fresh ones (or lower the resale percentile).</p>`}</div><div id="merch-plan"></div>
       <details class="more"><summary>All ${rows.length} as a table</summary><div id="merch-table"></div></details>`,
     { sub: `${rows.length} listings with a positive expected profit${S.capital ? ` under ${meso(S.capital)}` : ""}.` }));
+  addTo(host, tileView("Price gaps", html`<p class="small muted">Listings priced well under what their own state (slots left, stat) normally lists for, with at least 3 listings in that state. A gap is not a profit: check the seller and the age first.</p><div id="gap-table"></div>`, { sub: `${LAB.gaps.length} listing${LAB.gaps.length === 1 ? "" : "s"} at least 15% under their state's median.` }));
+  const drawG = () => paint(tableView({ columns: [{ key: "price", label: "Price", num: true, cell: (r) => meso(r.price) }, { key: "median", label: "State median", num: true, cell: (r) => meso(r.median) }, { key: "gap", label: "Gap", num: true, cell: (r) => html`<b class="pos">${meso(r.gap)}</b> <small>(${pct(r.gapPct, 0)})</small>`, value: (r) => r.gap }, { key: "state", label: "State", cell: (r) => stateLabel(r.s, r.g), value: (r) => r.s * 1000 + r.g }, { key: "kind", label: "Condition" }, { key: "n", label: "In state", num: true }, { key: "shop", label: "Seller", cell: (r) => r.shop || "—" }, { key: "listed_at", label: "Listed", cell: (r) => (r.listed_at ? ago(r.listed_at) : "—") }], rows: LAB.gaps, sort: sorts.gaps, empty: "No listing is that far under its state." }), $("#gap-table"));
+  drawG(); bindSort($("#gap-table"), sorts.gaps, drawG);
   const drawM = () => paint(tableView({ columns: [
     { key: "price", label: "Buy at", num: true, cell: (r) => meso(r.price) },
     { key: "vsMedian", label: "vs usual", num: true, cell: (r) => (r.vsMedian == null ? "—" : Math.round(r.vsMedian * 100) + "%") },
     { key: "state", label: "State", cell: (r) => stateLabel(r.s, r.g), value: (r) => r.s * 1000 + r.g },
-    { key: "value", label: "Expected sale", num: true, cell: (r) => meso(r.value) }, { key: "profit", label: "Profit", num: true, cell: (r) => html`<b class=${r.profit >= 0 ? "pos" : "neg"}>${meso(r.profit)}</b>` },
+    { key: "value", label: "Expected sale", num: true, cell: (r) => meso(r.value) },
+    { key: "capital", label: "Capital", num: true, cell: (r) => (r.trade ? meso(r.trade.invested) : "—"), value: (r) => r.trade?.invested ?? 0 },
+    { key: "wins", label: "Wins", num: true, cell: (r) => (r.trade ? pct(r.trade.pProfit, 0) : "—"), value: (r) => r.trade?.pProfit ?? 0 },
+    { key: "sellDays", label: "Time to sell", num: true, cell: (r) => (r.trade?.sellDays == null ? "—" : r.trade.sellDays < 1 ? Math.round(r.trade.sellDays * 24) + " h" : r.trade.sellDays.toFixed(1) + " d"), value: (r) => r.trade?.sellDays ?? 0 }, { key: "profit", label: "Profit", num: true, cell: (r) => html`<b class=${r.profit >= 0 ? "pos" : "neg"}>${meso(r.profit)}</b>` },
     { key: "shop", label: "Seller", cell: (r) => r.shop || "—" }, { key: "channel", label: "Ch", num: true, cell: (r) => r.channel ?? "—" }, { key: "room", label: "Room", num: true, cell: (r) => r.room ?? "—" },
     { key: "listed_at", label: "Listed", cell: (r) => (r.listed_at ? ago(r.listed_at) : "—") },
   ], rows, sort: sorts.merch }), $("#merch-table"));
