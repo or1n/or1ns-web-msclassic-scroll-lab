@@ -1,9 +1,10 @@
 
 import { loadForecast } from "/shared/js/forecast.mjs";
 import { scrollCalc, STALE } from "./scroll-api.mjs";
-import { hub, hubUrl, hubEquip, hubPost } from "/shared/js/hub.mjs";
+import { hub, hubEquip, hubPost } from "/shared/js/hub.mjs";
 import { eyeView } from "/shared/js/bento.mjs";
 import { html, nothing, render } from "/shared/js/view.mjs";
+import { itemIcon } from "/shared/js/item-icon.mjs";
 import { scrollMarket } from "/shared/js/scroll-market.mjs";
 import { genderOf, genderOk } from "/shared/js/gender.mjs";
 import { appPrefs } from "/shared/js/app-prefs.mjs";
@@ -45,9 +46,11 @@ export let USED = {}, NPCSCROLL = {}, FACTS = {}, KB = null, DATA = null, SCROLL
 // ---------- data ----------
 export const slotOf = () => SLOT_OF[DATA?.item?.site_sub] || SLOT_OF[S.cat] || "claw";
 const cosmetic = (i) => /^cash/i.test(i.stats?.category_meowdb?.raw || "") || i.stats?.slots?.value === 0 || (i.job == null && i.level == null && !Object.keys(i.stats || {}).length);   // no slots, or never in a wearable equip list (cash cosmetics)              // no upgrade slots = cosmetic (e.g. cash gloves): cannot be scrolled
-export const iconView = (i, cls = "") => (i?.icon_url ? html`<img class=${`pick-icon ${cls}`} src=${hubUrl(i.icon_url)} alt="" loading="lazy">` : nothing);
+// E6: both draw through the shared itemIcon(); the size follows the class (36 list, 96 big, 32 hot card).
+const sizeOf = (cls) => (cls.includes("big") ? 96 : cls.includes("hot-icon") ? 32 : 36);
+export const iconView = (i, cls = "") => itemIcon(i, { size: sizeOf(cls), cls: `pick-icon ${cls}`.trim(), eager: cls.includes("big") });
 export const toned = (v, text) => html`<span class=${v >= 0 ? "pos" : "neg"}>${text}</span>`;
-export const iconOf = (i, cls = "") => (i?.icon_url ? html`<img class="pick-icon ${cls}" src="${hubUrl(i.icon_url)}" alt="" loading="${cls.includes("hot-icon") || cls.includes("big") ? "eager" : "lazy"}">` : html`<span class="pick-icon pick-icon--empty ${cls}" aria-hidden="true">?</span>`);
+export const iconOf = (i, cls = "") => itemIcon(i, { size: sizeOf(cls), cls: `pick-icon ${cls}`.trim(), eager: cls.includes("hot-icon") || cls.includes("big") });
 
 export async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS); } catch { SCROLLMKT = null; } } }
 export async function loadCategory(cat) { if (!CAT[cat]) { try { CAT[cat] = await hubEquip(cat); } catch { CAT[cat] = []; } } return CAT[cat]; }
