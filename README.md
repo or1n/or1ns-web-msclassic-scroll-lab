@@ -25,6 +25,8 @@
 
 **Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP). Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`) on port 8770, which owns the data and the maths; the page only sorts, filters and draws.
 
+**Coding methods.** Scroll value, routes and outlier fences are pure formula modules with tests on the hub; the page asks for results, remembers answers per request and shows one suite loader with real counts.
+
 <!-- showcase:end -->
 
 <!-- credits:begin -->
