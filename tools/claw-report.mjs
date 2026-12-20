@@ -21,7 +21,7 @@ const out = (s = "") => { lines.push(s); };
 const scanned = (await j("/api/scanned-items?limit=5000")).items;
 const CAL = await j("/api/market-calibration").catch(() => null);
 const claws = scanned.filter((i) => /^claw$/i.test(i.site_sub || "") && LEVELS.includes(i.level) && i.listing_count > 0);
-const scrollItems = (await j("/api/items?category=Scrolls&limit=500")).items.filter((i) => /^Claw Attack Scroll/.test(i.name));
+const scrollItems = (await j("/api/items?category=Scrolls&limit=500&fields=id,name,usual")).items.filter((i) => /^Claw Attack Scroll/.test(i.name));
 const facts = (await (await fetch(HUB + "/data/knowledge/scrolls.json")).json()).scrolls.filter((s) => /^Claw Attack Scroll/.test(s.name));
 const npc = (await j("/api/npc-shops")).shops || [];
 const npcPrice = (name) => { let best = null; for (const s of npc) for (const it of s.items || []) if (it.name === name && it.price > 0 && (best == null || it.price < best)) best = it.price; return best; };
