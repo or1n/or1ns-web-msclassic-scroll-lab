@@ -183,7 +183,7 @@ export async function renderPicker() {
       <button class="btn btn--sm" id="scan-cat" type="button">Scan the ${shown.length} shown in ${S.cat}</button>
       <button class="btn btn--sm" id="scan-all" type="button">Scan everything not hidden</button>
       <button class="btn btn--sm" id="scan-scrolls" type="button" title="Prices and listings of every scroll for this kind of item">Scan ${S.cat === "Fav" ? "all" : S.cat} scrolls</button><span id="scan-msg" class="small muted" role="status" aria-live="polite"></span></div>
-    <div class="picker" role="listbox" aria-label="Items">${shown.length ? shown.map((i) => pickTile(i, false)) : html`<p class="empty">Nothing to show with these filters.</p>`}</div>
+    <div class="picker" role=${shown.length ? "listbox" : "presentation"} aria-label=${shown.length ? "Items" : ""}>${shown.length ? shown.map((i) => pickTile(i, false)) : html`<p class="empty">Nothing to show with these filters.</p>`}</div>
     ${hidden.length ? html`<details class="hidden-box"><summary>${EYE_OPEN_VIEW} Hidden in ${S.cat} (${hidden.length}): click the eye to show again</summary><div class="picker">${hidden.map((i) => pickTile(i, true))}</div></details>` : ""}
     ${cur ? html`<section class="hero tile-surface"><div class="hero__icon">${iconOf(cur, "pick-icon--big")}</div>
       <div class="hero__main"><p class="hero__eyebrow">${DATA?.item?.site_sub || S.cat}${cur.level != null ? " · Lv " + (cur.level) : ""}${cur.job ? " · " + (cur.job) : ""}</p><h2 class="hero__name">${cur.name}</h2><div class="stat-chips">${STAT_CHIPS.some(([k]) => cur.stats?.[k]?.value != null) ? heroChips(cur) : html`<span class="small muted">Stats not read yet.</span>`}</div></div>
