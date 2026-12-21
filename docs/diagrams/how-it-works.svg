@@ -1,39 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 934 368" width="934" height="368" role="img" aria-label="Scroll Lab: how it works" font-family="Segoe UI, system-ui, -apple-system, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 673 392" width="673" height="392" role="img" aria-label="Scroll Lab: how it works" font-family="Segoe UI, system-ui, -apple-system, Arial, sans-serif">
 <title>Scroll Lab: how it works</title>
-<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#8b949e"/></marker></defs>
-<rect width="934" height="368" rx="14" fill="#0d1117"/>
-<text x="30" y="34" fill="#f0f6fc" font-size="19" font-weight="700">Scroll Lab: how it works</text>
-<text x="30" y="54" fill="#8b949e" font-size="13">The app has no server or database of its own; it draws hub answers</text>
-<path d="M244 103H360" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M574 103H690" fill="none" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/>
-<path d="M797 136V188" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-dasharray="8 5" marker-end="url(#a)"/>
-<path d="M137 136V188" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-dasharray="8 5" marker-end="url(#a)"/>
-<rect x="30" y="70" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="30" y="80" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="46" y="97" fill="#f0f6fc" font-size="14.5" font-weight="650">Scroll Lab</text>
-<text x="46" y="112" fill="#a9b4c0" font-size="11.5">lit-html page</text>
-<text x="46" y="126" fill="#a9b4c0" font-size="11.5">shared UI</text>
-<rect x="360" y="70" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="360" y="80" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="376" y="97" fill="#f0f6fc" font-size="14.5" font-weight="650">Hub API</text>
-<text x="376" y="112" fill="#a9b4c0" font-size="11.5">memoised, read-only</text>
-<text x="376" y="126" fill="#a9b4c0" font-size="11.5">ETag, 304</text>
-<rect x="690" y="70" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="690" y="80" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="706" y="97" fill="#f0f6fc" font-size="14.5" font-weight="650">formulas/scroll/</text>
-<text x="706" y="112" fill="#a9b4c0" font-size="11.5">engine, hot ways, risk</text>
-<text x="706" y="126" fill="#a9b4c0" font-size="11.5">pure, tested modules</text>
-<rect x="690" y="188" width="214" height="66" rx="9" fill="#161b22" stroke="#f0883e" stroke-width="1.6"/>
-<rect x="690" y="198" width="4" height="46" rx="2" fill="#f0883e"/>
-<text x="706" y="215" fill="#f0f6fc" font-size="14.5" font-weight="650">node:sqlite</text>
-<text x="706" y="234" fill="#a9b4c0" font-size="11.5">prices, items, history</text>
-<rect x="30" y="188" width="214" height="66" rx="9" fill="#161b22" stroke="#bc8cff" stroke-width="1.6"/>
-<rect x="30" y="198" width="4" height="46" rx="2" fill="#bc8cff"/>
-<text x="46" y="215" fill="#f0f6fc" font-size="14.5" font-weight="650">Settings</text>
-<text x="46" y="234" fill="#a9b4c0" font-size="11.5">app-prefs: local + hub</text>
-<rect x="286.55" y="84" width="30.9" height="17" rx="4" fill="#0d1117" fill-opacity=".92"/>
-<text x="292.55" y="96" fill="#d0d7de" font-size="11.5">GET</text>
-<path d="M30 346h34" stroke="#9aa7b4" stroke-width="1.8" marker-end="url(#a)"/><text x="72" y="350" fill="#8b949e" font-size="11.5">data flow</text>
-<path d="M150 346h34" stroke="#8b949e" stroke-width="1.8" stroke-dasharray="8 5" marker-end="url(#a)"/><text x="192" y="350" fill="#8b949e" font-size="11.5">read only / optional</text>
-<path d="M330 346h34" stroke="#f85149" stroke-width="1.8" stroke-dasharray="2 5" stroke-linecap="round" marker-end="url(#a)"/><text x="372" y="350" fill="#8b949e" font-size="11.5">never / refused</text>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#9aa7b4"/></marker></defs>
+<rect width="673" height="392" rx="14" fill="#0d1117"/>
+<text x="30" y="36" fill="#f0f6fc" font-size="19" font-weight="700">Scroll Lab: how it works</text>
+<text x="30" y="58" fill="#8b949e" font-size="13">The app has no server or database of its own; it draws hub answers</text>
+<path d="M202 161L216 161L216 166L274.5 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M426.5 166L470.5 166" fill="none" stroke="#9aa7b4" stroke-width="1.6" stroke-linejoin="round" marker-end="url(#a)"/>
+<path d="M556.5 204L556.5 250" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
+<path d="M116 204L116 250" fill="none" stroke="#8b949e" stroke-width="1.6" stroke-linejoin="round" stroke-dasharray="8 5" stroke-linecap="round" marker-end="url(#a)"/>
+<rect x="30" y="128" width="172" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="42" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Scroll Lab</text>
+<text x="42" y="173" fill="#8b949e" font-size="12">lit-html page</text>
+<text x="42" y="189" fill="#8b949e" font-size="12">shared UI</text>
+<rect x="30" y="250" width="172" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="42" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">Settings</text>
+<text x="42" y="295" fill="#8b949e" font-size="12">app-prefs: local + hub</text>
+<rect x="274.48" y="128" width="152" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="286.48" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">Hub API</text>
+<text x="286.48" y="173" fill="#8b949e" font-size="12">memoised, read-only</text>
+<text x="286.48" y="189" fill="#8b949e" font-size="12">ETag, 304</text>
+<rect x="470.48" y="128" width="172" height="76" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="482.48" y="151" fill="#f0f6fc" font-size="13.5" font-weight="700">formulas/scroll/</text>
+<text x="482.48" y="173" fill="#8b949e" font-size="12">engine, hot ways, risk</text>
+<text x="482.48" y="189" fill="#8b949e" font-size="12">pure, tested modules</text>
+<rect x="470.48" y="250" width="172" height="60" rx="8" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/>
+<text x="482.48" y="273" fill="#f0f6fc" font-size="13.5" font-weight="700">node:sqlite</text>
+<text x="482.48" y="295" fill="#8b949e" font-size="12">prices, items, history</text>
+<rect data-role="label" x="231" y="157" width="29" height="16" rx="4" fill="#0d1117"/><text x="245" y="169" text-anchor="middle" fill="#c9d1d9" font-size="11">GET</text>
+<rect x="30" y="329" width="14" height="12" rx="3" fill="#161b22" stroke="#58a6ff" stroke-width="1.6"/><text x="50" y="340" fill="#8b949e" font-size="11">Part of the app</text>
+<path d="M30 359h30" stroke="#9aa7b4" stroke-width="1.6" fill="none" marker-end="url(#a)"/><text x="68" y="362" fill="#8b949e" font-size="11">Data flow</text>
+<path d="M153.44 359h30" stroke="#8b949e" stroke-width="1.6" stroke-dasharray="8 5" stroke-linecap="round" fill="none" marker-end="url(#a)"/><text x="191.44" y="362" fill="#8b949e" font-size="11">Read only or optional</text>
 </svg>

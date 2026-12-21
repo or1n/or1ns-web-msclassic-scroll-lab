@@ -1,0 +1,88 @@
+{
+  "title": "Scroll Lab: how it works",
+  "subtitle": "The app has no server or database of its own; it draws hub answers",
+  "alt": "Scroll Lab: how it works",
+  "columns": [
+    {
+      "nodes": [
+        {
+          "id": "n0",
+          "title": "Scroll Lab",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "lit-html page",
+            "shared UI"
+          ]
+        },
+        {
+          "id": "n4",
+          "title": "Settings",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "app-prefs: local + hub"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n1",
+          "title": "Hub API",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "memoised, read-only",
+            "ETag, 304"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n2",
+          "title": "formulas/scroll/",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "engine, hot ways, risk",
+            "pure, tested modules"
+          ]
+        },
+        {
+          "id": "n3",
+          "title": "node:sqlite",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "prices, items, history"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "n0",
+      "to": "n1",
+      "label": "GET"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3",
+      "style": "optional"
+    },
+    {
+      "from": "n0",
+      "to": "n4",
+      "style": "optional"
+    }
+  ]
+}
