@@ -6,6 +6,9 @@ import { startLoad } from "/shared/js/loader.mjs";
 import { loadNpcPrices } from "/shared/js/citizen.mjs";
 import { mountSourceBar } from "/shared/js/source-bar.mjs";
 import { hub, hubGameScrolls, GAME_SOURCE } from "/shared/js/hub.mjs";
+import { cached } from "/shared/js/data-cache.mjs";
+import { draw } from "/shared/js/view.mjs";
+import { errorBanner } from "/shared/js/data-states.mjs";
 import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
 import { norm, gameScrollFacts } from "/shared/js/scrolls-catalog.mjs";
 import { $, DATA, FACTS, ITEMMETA, MISSING_SCROLLS, S, listings, loadItem, prefs, set_FACTS, set_HOT, set_ITEMMETA, set_ITEMSCANNED, set_KB, set_NPCSCROLL, set_USED, status } from "./sl-state.mjs";
@@ -43,9 +46,11 @@ export async function main() {
   const jobs = [];
   const track = (what, p) => { const j = p.then((v) => { load.step("Read " + what + " (" + (++got) + " of " + jobs.length + " requests)", got, jobs.length); return v; }); jobs.push(j); return j; };
   let got = 0;
-  const pKb = track("knowledge", fetch("/data/knowledge/sin.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
+  // static files (the game does not change between patches): read through the shared stale-while-revalidate cache, a new version string drops the old copy; saved settings and prices are never cached
+  const staticJson = (path) => cached("scroll-lab:" + path, () => fetch(path, { cache: "no-store" }).then((r) => { if (!r.ok) throw new Error(path + " " + r.status); return r.json(); }), { version: "static-1", ttl: 6 * 3600e3 }).catch(() => null);
+  const pKb = track("knowledge", staticJson("/data/knowledge/sin.json"));
   const pPrefs = track("saved settings", prefs.reconcile().catch(() => ({ source: "offline" })));
-  const pFacts = track("scroll facts", fetch("/data/knowledge/scrolls.json", { cache: "no-store" }).then((r) => r.json()).catch(() => null));
+  const pFacts = track("scroll facts", staticJson("/data/knowledge/scrolls.json"));
   const pGame = track("game scrolls", hubGameScrolls().catch(() => null));
   const pShops = track("NPC shop prices", loadNpcPrices().catch(() => null));
   const pScanned = track("scanned items", hub("/api/scanned-items?limit=5000", { ttl: 0 }).then((r) => ({ ok: r })).catch((e) => ({ err: e })));
@@ -58,7 +63,7 @@ export async function main() {
   try { if (game) set_FACTS(gameScrollFacts(game, FACTS)); } catch { /* hub without game data */ }
   loading.step("Reading scanned items", 0.5);
   if (shops) set_NPCSCROLL(shops);
-  if (scanned.err) { load.fail(scanned.err); status("The hub is off: " + scanned.err.message); return; }
+  if (scanned.err) { load.fail(scanned.err); status("The hub is off: " + scanned.err.message); draw(errorBanner({ message: "The hub is off", error: scanned.err, onRetry: () => location.reload() }), $("#lab")); return; }
   set_ITEMMETA(scanned.ok.items.filter((i) => i.listing_count > 0)); set_ITEMSCANNED(new Set(ITEMMETA.map((i) => i.id))); set_HOT(null);
   const q = new URLSearchParams(location.search);
   if (q.get("item")) S.itemId = Number(q.get("item"));

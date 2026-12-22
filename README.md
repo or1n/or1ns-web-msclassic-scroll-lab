@@ -19,6 +19,8 @@
 
 ### How Scroll Lab works
 
+- **Start-up and loading.** Every wait shows what is read, the percent and the time left. Static game data (knowledge files, scroll facts) is kept in the shared cache with a version and refreshed in the background; prices, listings and your own data are never cached. A failed start shows an error banner with Retry. The market history of an item loads in its own box with a progress line.
+
 ![How Scroll Lab works](docs/diagrams/how-it-works.svg)
 
 ![MSClassic Scroll Lab](docs/screenshots/00-app.png)

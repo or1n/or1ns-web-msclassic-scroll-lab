@@ -18,7 +18,7 @@
 .pick-icon { width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated; }
 .pick-icon--empty { display: grid; place-items: center; opacity: .4; }
 .pick-icon--big { width: 96px; height: 96px; }
-.hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--space-4); margin-bottom: var(--space-3); }
+.hero { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--space-4); }
 .hero__icon { display: grid; place-items: center; width: 128px; height: 128px; border-radius: var(--radius, 12px); background: radial-gradient(circle at 50% 40%, var(--accent-bg, rgba(255,171,64,.2)), transparent 70%), var(--surface-2, rgba(255,255,255,.04)); border: var(--border-w) solid var(--border); }
 .hero__eyebrow { margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: .75rem; }
 .hero__name { margin: .1rem 0 var(--space-2); font-size: 1.6rem; }

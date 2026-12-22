@@ -6,6 +6,7 @@ import { forecastView, FORECAST_TITLE } from "/shared/js/forecast.mjs";
 import { scrollCalc, STALE } from "./scroll-api.mjs";
 import { skeletonTable, errorBanner } from "/shared/js/data-states.mjs";
 import { hub } from "/shared/js/hub.mjs";
+import { loadInto } from "/shared/js/lazy-section.mjs";
 import { meso, pct, ago, bindSort } from "/shared/js/bento.mjs";
 import { html, svg, nothing, draw as paint, fresh, sty } from "/shared/js/view.mjs";
 import { tableView } from "/shared/js/table-view.mjs";
@@ -102,8 +103,12 @@ let CMPTOKEN = 0;
 // ---------- market history of this item (saved by the Chrome extension on every scan) ----------
 async function renderHistory() {
   const box = $("#history-box"); if (!box || !DATA?.item) return;
-  let h = null;
-  try { h = await hub(`/api/history?item_id=${DATA.item.id}`, { ttl: 20000 }); } catch { /* hub older than the history feature */ }
+  const item = DATA.item;
+  // the box says what it reads (percent, time left) until the history is there; a failure shows the error and Try again, never an empty box
+  loadInto(box, { label: "Reading market history", load: async ({ progress }) => { progress(0.1, `Reading the history of ${item.name}`); const h = await hub(`/api/history?item_id=${item.id}`, { ttl: 20000 }); progress(0.9, "Drawing the history"); return h; },
+    render: (h, el) => drawHistory(h, el, item) });
+}
+function drawHistory(h, box, item) {
   const snaps = (h?.snapshots || []).filter((s) => s.median != null), sales = h?.sales || [];
   const chart = (pts, key, label) => {
     if (pts.length < 2) return nothing;
@@ -120,7 +125,7 @@ async function renderHistory() {
       { key: "shop", label: "Seller", cell: (r) => r.shop || "—" }, { key: "shop_title", label: "Shop", cell: (r) => (r.shop_title ? "“" + r.shop_title + "”" : "—") },
       { key: "channel", label: "Where", cell: (r) => (r.channel != null ? "Ch " + r.channel : "—") + (r.room != null ? " · Room " + r.room : "") },
     ], rows: sales.slice(0, 40), sort: { key: "sold_at", dir: -1 } }) : nothing}`;
-  fresh(tileView(`History: ${DATA.item.name}`, body, { sub: "Market numbers and the sales seen on cozy.markets (each sale once, with the seller, shop, channel and room)." }), box);
+  fresh(tileView(`History: ${item.name}`, body, { sub: "Market numbers and the sales seen on cozy.markets (each sale once, with the seller, shop, channel and room)." }), box);
 }
 
 // ---------- page order: what you set once first (market states, filters, citizenship), then the rules, the item and its routes ----------
