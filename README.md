@@ -54,6 +54,8 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 <img src="docs/screenshots/scroll-lab-2560.png" width="900" alt="Scroll Lab at 2560 wide">
 
+<img src="docs/screenshots/scroll-lab-3840.png" width="900" alt="Scroll Lab at 3840 wide">
+
 ## Features
 
 ### Your characters
