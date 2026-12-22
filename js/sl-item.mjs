@@ -22,7 +22,7 @@ import { scan } from "./sl-hot.mjs";
 import { mountBar, refresh, refreshNow } from "./sl-start.mjs";
 
 // ---------- the item page ----------
-const bar = (v, max) => html`<span class="mini-bar"><i ${sty(`width:${Math.max(2, Math.min(100, (v / max) * 100))}%`)}></i></span>`;
+const bar = (v, max) => html`<span class="ui-bar ui-bar--pill"><i ${sty(`width:${Math.max(2, Math.min(100, (v / max) * 100))}%`)}></i></span>`;
 function overviewHtml() {
   const ov = LAB.overview, rows = ov.ladder, c = ov.clean;
   const rng = (lo, hi) => (lo != null ? gLabel(lo) + " – " + gLabel(hi) : "—");
@@ -32,7 +32,7 @@ function overviewHtml() {
       <div class="kpi"><b>${rng(ov.all.lo, ov.all.hi)}</b><small>whole market, every state (${ov.all.n})</small></div>
       ${ov.conditions.map((x) => html`<div class="kpi" title=${`cheapest ${meso(x.min)}, median ${meso(x.median)}`}><b>${x.n}</b><small>${x.kind} · from ${meso(x.min)}</small></div>`)}</div>
     <div class="clean-ladder"><h3 class="small">Clean (all ${S.maxSlots} slots free) by ${STAT_LABEL[S.stat] || S.stat}: what you can buy</h3>
-      ${rows.length ? html`<div class="ladder">${rows.map((r) => html`<div class="ladder__row"><span class="ladder__g">${gLabel(r.g)}</span>${bar(r.n, Math.max(...rows.map((x) => x.n)))}<span class="ladder__n">${r.n}×</span><span class="ladder__p">from ${meso(r.min)}</span><span class="ladder__m muted">median ${meso(r.med)}</span></div>`)}</div>` : html`<p class="empty">No clean listing with a readable stat yet. Scan this item.</p>`}</div>`;
+      ${rows.length ? html`<div class="ladder" tabindex="0" role="region" aria-label="Prices by target, scrollable">${rows.map((r) => html`<div class="ladder__row"><span class="ladder__g">${gLabel(r.g)}</span>${bar(r.n, Math.max(...rows.map((x) => x.n)))}<span class="ladder__n">${r.n}×</span><span class="ladder__p">from ${meso(r.min)}</span><span class="ladder__m muted">median ${meso(r.med)}</span></div>`)}</div>` : html`<p class="empty">No clean listing with a readable stat yet. Scan this item.</p>`}</div>`;
 }
 
 // who, where and when for a listing: seller, shop name, channel, room, map, how long ago

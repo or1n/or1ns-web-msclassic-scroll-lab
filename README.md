@@ -50,6 +50,10 @@ Scroll Lab: your characters and the market filters. Character names are covered.
 
 <img src="docs/screenshots/scroll-lab.png" width="900" alt="Scroll Lab">
 
+Wide screens: the same page at 2560 and 3840 wide.
+
+<img src="docs/screenshots/scroll-lab-2560.png" width="900" alt="Scroll Lab at 2560 wide">
+
 ## Features
 
 ### Your characters
