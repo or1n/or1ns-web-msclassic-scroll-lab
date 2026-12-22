@@ -42,6 +42,14 @@ Open source, and no credit is taken for any dataset. What the game client does n
 
 Buy, scroll and resell maths for MapleStory Classic gear: what a scroll route costs, how likely it is to land, and which listings are worth buying.
 
+## Screenshots
+
+Dark theme, menu on the left, 1440 x 900. Personal data is covered with black boxes.
+
+Scroll Lab: your characters and the market filters. Character names are covered.
+
+<img src="docs/screenshots/scroll-lab.png" width="900" alt="Scroll Lab">
+
 ## Features
 
 ### Your characters
