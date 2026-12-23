@@ -154,4 +154,4 @@ Served by the hub: start the hub, then open `/scroll-lab/` on port 8770. Market 
 Your data stays on your computer: data folders, databases, logs and exports are git-ignored. Report a problem privately through GitHub security advisories. Code is (c) or1n under the Attribution License in [LICENSE](LICENSE). MapleStory names and artwork belong to Nexon and Wizet and appear only as screenshots and credit.
 
 ## Rules for changes
-Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md); this app's own rules are in its `AGENTS.md`.
+Sections, front end, back end, database and safety follow [`shared/UI-RULES.md`](../../../shared/UI-RULES.md).
