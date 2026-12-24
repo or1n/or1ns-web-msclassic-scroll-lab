@@ -1,156 +1,158 @@
-# MSClassic Scroll Lab (or1ns-web-msclassic-scroll-lab)
+# Scroll Lab
 
-**Scrolling maths and resale value for MapleStory Classic items**
+**Scrolling maths and resale value for MapleStory Classic gear**
 
-<!-- shared:begin -->
-> **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
-<!-- shared:end -->
+![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Attribution License](https://img.shields.io/badge/licence-Attribution-blue?style=flat-square)](LICENSE)
 
-<!-- showcase:begin -->
-
-[![Open repo](https://img.shields.io/badge/Open%20repo-or1ns--web--msclassic--scroll--lab-2ea043?style=for-the-badge&logo=github)](https://github.com/or1n/or1ns-web-msclassic-scroll-lab)
-
-**MSClassic:** [Hub (Wiki)](https://github.com/or1n/or1ns-web-msclassic-hub) · [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Scroll Lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · [NX Portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)  
-**Personal:** [Planner](https://github.com/or1n/or1ns-web-personal-planner) · [Resume Builder](https://github.com/or1n/or1ns-web-personal-resume) · [Invoices](https://github.com/or1n/or1ns-web-personal-invoices) · [Expense Splitter](https://github.com/or1n/or1ns-web-personal-splitter) · [App Inventory](https://github.com/or1n/or1ns-web-personal-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)  
-**Monoframe:** [Monoframe site](https://github.com/or1n/or1ns-web-monoframe)  
-**Shared base:** [Shared UI/UX library](https://github.com/or1n/or1ns-web-shared)
-
-**Theme.** The pixel-art MapleStory style, used only by the MapleStory Classic web apps, MWatch and the Chrome extension. It has a pixel loading bar with percent and time left.
-
-### How Scroll Lab works
-
-- **Start-up and loading.** Every wait shows what is read, the percent and the time left. Static game data (knowledge files, scroll facts) is kept in the shared cache with a version and refreshed in the background; prices, listings and your own data are never cached. A failed start shows an error banner with Retry. The market history of an item loads in its own box with a progress line.
-
-![How Scroll Lab works](docs/diagrams/how-it-works.svg)
-
-![MSClassic Scroll Lab](docs/screenshots/00-app.png)
-
-**Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP). Back end: the MSClassic hub (Node 26, `node:http`, `node:sqlite`) on port 8770, which owns the data and the maths; the page only sorts, filters and draws.
-
-**Coding methods.** Scroll value, routes and outlier fences are pure formula modules with tests on the hub; the page asks for results, remembers answers per request and shows one suite loader with real counts.
-
-<!-- showcase:end -->
-
-<!-- credits:begin -->
-
-## Thanks and credits
-
-MapleStory and all its art, sprites, icons and game data are by Nexon (originally Wizet). The game art and data used here were extracted from the MapleStory Classic client at `C:/Nexon/Library/maplestorycw` (client version 779, extracted 13 Dec 2026), with our own extractor, `msclassic/apps/hub/tools/wz` (a PKG1 `.wz` reader and an encrypted `.ms` pack reader; `ms-file.mjs` is ported from [WzComparerR2](https://github.com/Kagamia/WzComparerR2), MIT), by or1n. Used non-commercially; all rights belong to Nexon.
-
-Open source, and no credit is taken for any dataset. What the game client does not hold comes from players' sites, which belong to their makers. Scroll prices come from [cozy.markets](https://cozy.markets/), and the scrolling formulas follow a guide on [henesys.gg](https://henesys.gg/). Thank you.
-<!-- credits:end -->
-
-Buy, scroll and resell maths for MapleStory Classic gear: what a scroll route costs, how likely it is to land, and which listings are worth buying.
-
-## Screenshots
-
-Dark theme, menu on the left, 1440 x 900. Personal data is covered with black boxes.
-
-Scroll Lab: your characters and the market filters. Character names are covered.
+[What it does](#what-it-does) · [Features](#features) · [How it is built](#how-it-is-built) · [Run](#run) · [Security](#security) · [Credits](#credits-and-licence)
 
 <img src="docs/screenshots/scroll-lab.png" width="900" alt="Scroll Lab">
 
+## What it does
+
+- Works out what a scroll route costs and how likely it is to land.
+- Ranks which listings are worth buying, scrolling and selling.
+- Shows only gear your own characters can wear.
+
+Screenshots use a demo character; names are covered; dark theme.
+
+<details>
+<summary><b>More screenshots (2)</b></summary>
+<br>
+
 Wide screens: the same page at 2560 and 3840 wide.
 
-<img src="docs/screenshots/scroll-lab-2560.png" width="900" alt="Scroll Lab at 2560 wide">
+<img src="docs/screenshots/scroll-lab-2560.png" width="900" alt="Scroll Lab">
 
-<img src="docs/screenshots/scroll-lab-3840.png" width="900" alt="Scroll Lab at 3840 wide">
+<img src="docs/screenshots/scroll-lab-3840.png" width="900" alt="Scroll Lab">
+
+</details>
 
 ## Features
 
-### Your characters
-Class, level, citizenship and crafting per character. Only gear the ticked characters can wear is shown, scanned and used.
+| Feature | What you get |
+| --- | --- |
+| **Your characters** | Class, level, citizenship and crafting per character. Only gear the ticked characters can wear is shown, scanned and used. |
+| **Market states and filters** | Filter by class, level and market state. |
+| **Item and item group** | The gear you picked and every item of its group at that level. |
+| **What the market sells** | Listings and recent sales for the item. |
+| **Scrolls and rules** | Which scrolls fit the item and the rules that apply. |
+| **Market states** | The price of every state the item can be in. |
+| **The cheapest route** | The scroll route with the lowest expected cost, how likely it is to land, and what to do step by step. |
+| **Compare the group** | Every item in the group side by side, cheapest first. |
+| **Clean variants** | Buy a clean item and scroll it, or buy one already scrolled. |
+| **Merching** | Buy, scroll and resell: the margin after fees. |
+| **Every option at one state** | All routes ranked at one chosen state. |
+| **History** | Price history of the item. |
+
+<details>
+<summary><b>Feature screenshots (12)</b></summary>
+<br>
+
+**Your characters**
 
 <img src="docs/screenshots/f0-characters.png" width="900" alt="Your characters">
 
-### Market states and filters
-Filter by class, level and market state.
+**Market states and filters**
 
 <img src="docs/screenshots/f1-filters.png" width="900" alt="Market states and filters">
 
-### Item and item group
-The gear you picked and every item of its group at that level.
+**Item and item group**
 
 <img src="docs/screenshots/f2-item.png" width="900" alt="Item and item group">
 
-### What the market sells
-Listings and recent sales for the item.
+**What the market sells**
 
 <img src="docs/screenshots/f3-market.png" width="900" alt="What the market sells">
 
-### Scrolls and rules
-Which scrolls fit the item and the rules that apply.
+**Scrolls and rules**
 
 <img src="docs/screenshots/f4-scrolls-rules.png" width="900" alt="Scrolls and rules">
 
-### Market states
-The price of every state the item can be in.
+**Market states**
 
 <img src="docs/screenshots/f5-market-states.png" width="900" alt="Market states">
 
-### The cheapest route
-The scroll route with the lowest expected cost, how likely it is to land, and what to do step by step.
+**The cheapest route**
 
 <img src="docs/screenshots/f6-cheapest-route.png" width="900" alt="The cheapest route">
 
-### Compare the group
-Every item in the group side by side, cheapest first.
+**Compare the group**
 
 <img src="docs/screenshots/f7-compare.png" width="900" alt="Compare the group">
 
-### Clean variants
-Buy a clean item and scroll it, or buy one already scrolled.
+**Clean variants**
 
 <img src="docs/screenshots/f8-clean-variants.png" width="900" alt="Clean variants">
 
-### Merching
-Buy, scroll and resell: the margin after fees.
+**Merching**
 
 <img src="docs/screenshots/f9-merching.png" width="900" alt="Merching">
 
-### Every option at one state
-All routes ranked at one chosen state.
+**Every option at one state**
 
 <img src="docs/screenshots/f10-every-option.png" width="900" alt="Every option at one state">
 
-### History
-Price history of the item.
+**History**
 
 <img src="docs/screenshots/f11-history.png" width="900" alt="History">
 
+</details>
+
 ## How it is built
 
-- **Stack**: vanilla JavaScript drawn with lit-html (`js/main.mjs`, `js/steps.mjs`) on the shared design system. No server and no maths in the app: the engine, hot ways and risk code live in the hub (`apps/hub/formulas/scroll/`) and are imported from `/formulas/`, so the app and the hub tools use one implementation.
-- **Data flow**: the Chrome extension and the game extract feed the hub; the app only asks for paged, capped field groups (`/api/scanned-items`, `/api/item-stats`, `/api/npc-shops`, `/api/market-calibration`) and saves only your prefs through `/api/prefs`.
+<img src="docs/diagrams/how-it-works.svg" width="900" alt="How Scroll Lab works">
 
-```mermaid
-flowchart LR
-  X[Chrome extension] -->|captures| H[(Hub: node:sqlite)]
-  G[Game extract] --> H
-  H -->|memoised JSON, ETag| A[Scroll Lab]
-  A -->|lit-html + shared design| U[You]
-```
+| Layer | How |
+| --- | --- |
+| **Front end** | Plain ES modules drawn with lit-html; Trusted Types and a strict Content-Security-Policy; styling from the shared library only; pixel theme |
+| **Back end** | MSClassic hub on port 8770 (`node:http`), which owns the data and all maths; the page asks, then sorts and draws |
+| **Data** | SQLite through `node:sqlite` on the hub (WAL mode, bound parameters, declared fields only, paged and capped) |
+| **Speed** | Fingerprinted files cached for a year, ETag revalidation (304), gzip and brotli; heavy answers are memoised on the hub |
+| **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; personal data stays in the user data folder |
+| **Quality** | `node:test` files next to the code; type check, lint, raw-HTML and secret scan before every release |
 
-- **Maths you can trust**: sales pay about 0.74 to 0.84 of the asked price, a big order walks up the ask book, and older listings last longer. The hub fits this at `/api/market-calibration`, and every way shows its profit under those worse prices ("stress"). Risk (chance of profit, worst and best ending, half-Kelly size) is tested next to the code in `formulas/scroll/*.test.mjs`.
-- **Security**: local only, with the shared guard (rate limits, blocking), a strict Content-Security-Policy with Trusted Types (pages draw only through lit-html) and no secrets in code. Personal data stays in the user's data folder and is never committed.
-- **Speed**: fingerprinted assets cached for a year, ETag revalidation (304), gzip/brotli, memoised heavy endpoints; ready in about 100 ms.
-- **UI details**: edits run inside `keepPosition` (`shared/js/keep-position.mjs`), so the row you worked on stays put: no scroll jump, focus and caret kept.
-- **Quality**: `node scripts/check.mjs` runs tests, types, lint, raw-HTML and secret checks before every release.
+<details>
+<summary><b>Coding notes</b></summary>
+<br>
+
+- Scroll value, routes and outlier fences are pure formula modules on the hub (`formulas/scroll/`), with tests beside them.
+- Sales land below the asked price and big orders walk up the ask book; every route also shows its profit under those worse prices.
+- Edits keep the row you worked on in place (`keepPosition` in the shared library): no scroll jump, focus kept.
+
+</details>
 
 ## Run
 
-Served by the hub: start the hub, then open `/scroll-lab/` on port 8770. Market report: `node tools/claw-report.mjs` (hub on; `--levels`, `--asof now|scan`, `--out file.md`).
+Needs **Node 26** and the [web apps checkout](https://github.com/or1n/or1ns-web-apps) with its submodules.
 
-## Related repos
+Start the hub, then open `http://127.0.0.1:8770/scroll-lab/`:
 
-| Repo | Relation |
-| --- | --- |
-| [or1ns-web-apps](https://github.com/or1n/or1ns-web-apps) | umbrella: links every repo |
-| [or1ns-web-shared](https://github.com/or1n/or1ns-web-shared) | design system and server guard |
-| [or1ns-web-msclassic-hub](https://github.com/or1n/or1ns-web-msclassic-hub) | database, API and maths |
+```powershell
+node msclassic/apps/hub/server.mjs
+```
 
-## Security and licence
+## Security
 
-Your data stays on your computer: data folders, databases, logs and exports are git-ignored. Report a problem privately through GitHub security advisories. Code is (c) or1n under the Attribution License in [LICENSE](LICENSE). MapleStory names and artwork belong to Nexon and Wizet and appear only as screenshots and credit.
+Runs on your own PC and answers only there. No accounts, no secrets in code; your characters and prices are never committed.
 
-## Rules for changes
+Report a problem privately through this repository's GitHub security advisories.
+
+## Related
+
+**MSClassic suite:** [Hub](https://github.com/or1n/or1ns-web-msclassic-hub) · [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · [NX Portfolio](https://github.com/or1n/or1ns-web-msclassic-nx-portfolio) · [Maple Watch](https://github.com/or1n/or1ns-web-msclassic-maple-watch) · [MWatch](https://github.com/or1n/or1ns-web-msclassic-mwatch) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)
+
+[All repositories](https://github.com/or1n/or1ns-web-apps) · [Shared UI library](https://github.com/or1n/or1ns-web-shared)
+
+## Credits and licence
+
+MapleStory and its art, sprites, icons and game data are by **Nexon** (originally Wizet). Used non-commercially, as a fan project not affiliated with or endorsed by Nexon.
+
+Community data comes from [cozy.markets](https://cozy.markets/), [henesys.gg](https://henesys.gg/) and belongs to its makers. Thank you.
+
+Code and design by or1n. Licensed under the [Attribution License](LICENSE); third-party material is listed in [CREDITS.md](CREDITS.md).
+
+<!-- shared:begin -->
+> [!NOTE]
+> **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself.
+<!-- shared:end -->
