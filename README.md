@@ -2,7 +2,7 @@
 
 **Scrolling maths and resale value for MapleStory Classic gear**
 
-![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Attribution License](https://img.shields.io/badge/licence-Attribution-blue?style=flat-square)](LICENSE)
+![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [What it does](#what-it-does) · [Features](#features) · [How it is built](#how-it-is-built) · [Run](#run) · [Security](#security) · [Credits](#credits-and-licence)
 
@@ -148,9 +148,9 @@ Report a problem privately through this repository's GitHub security advisories.
 
 MapleStory and its art, sprites, icons and game data are by **Nexon** (originally Wizet). Used non-commercially, as a fan project not affiliated with or endorsed by Nexon.
 
-Community data comes from [cozy.markets](https://cozy.markets/), [henesys.gg](https://henesys.gg/) and belongs to its makers. Thank you.
+Community data comes from [cozy.markets](https://cozy.markets/), [henesys.gg](https://henesys.gg/), [meowdb](https://meowdb.com/msclassic), [meso.watch](https://meso.watch/) and belongs to its makers. Thank you.
 
-Code and design by or1n. Licensed under the [Attribution License](LICENSE); third-party material is listed in [CREDITS.md](CREDITS.md).
+Code and design by or1n, under the [Apache License 2.0](LICENSE) ([NOTICE](NOTICE)). Third-party material is listed in [CREDITS.md](CREDITS.md) and keeps its own terms.
 
 <!-- shared:begin -->
 > [!NOTE]

@@ -18,3 +18,5 @@ These sites belong to their makers; their data keeps their terms.
 
 - [cozy.markets](https://cozy.markets/): scroll and item prices
 - [henesys.gg](https://henesys.gg/): scrolling formulas, from a guide
+- [meowdb](https://meowdb.com/msclassic): item stats
+- [meso.watch](https://meso.watch/): item stats
