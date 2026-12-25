@@ -11,24 +11,28 @@ import { draw } from "/shared/js/view.mjs";
 import { errorBanner } from "/shared/js/data-states.mjs";
 import { addMathPanel, mathPanelView } from "/shared/js/math-logic.mjs";
 import { norm, gameScrollFacts } from "/shared/js/scrolls-catalog.mjs";
-import { $, DATA, FACTS, ITEMMETA, MISSING_SCROLLS, S, listings, loadItem, prefs, set_FACTS, set_HOT, set_ITEMMETA, set_ITEMSCANNED, set_KB, set_NPCSCROLL, set_USED, status } from "./sl-state.mjs";
+import { $, DATA, FACTS, ITEMMETA, MISSING_SCROLLS, S, listings, loadItem, prefs, resetMarket, set_FACTS, set_HOT, set_ITEMMETA, set_ITEMSCANNED, set_KB, set_NPCSCROLL, set_USED, status } from "./sl-state.mjs";
 import { allShownIds, bindPicker, renderChars, renderPicker } from "./sl-hot.mjs";
-import { renderLab, renderScrollRules } from "./sl-item.mjs";
+import { clearCompare, renderLab, renderScrollRules } from "./sl-item.mjs";
 
 // ---------- data tab ----------
 export function renderData() { /* where the data comes from is in the footer */ }
 
 export async function refresh() { return keepPlace(refreshNow); }
 export async function refreshNow() {
-  await loadItem();
+  clearCompare();
+  if (!(await loadItem())) return;
   renderChars(); await renderPicker(); renderLab(); renderData(); mountBar();
   status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`);
 }
+let BAR = null;
+/** Mounted once (a running scan keeps its busy state); later calls only redraw it for the open item. */
 export function mountBar() {
+  if (BAR) { BAR.refresh(); return; }
   // "Get new listings": every page of every listing of every item you have not hidden (hidden items and categories are left out), and
   // every scroll for those items, over the window picked above the items (default 24 h)
-  mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", url: `https://cozy.markets/items/${S.itemId}` }, job: async () => ({ kind: "items-scan", params: { ids: await allShownIds(), names: [...MISSING_SCROLLS], window_seconds: (Number(S.scanHours) || 24) * 3600 } }),
-    load: async () => { const d = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 }); return { capturedAt: d.scan?.captured_at, count: d.listings?.length, unit: "listings", window: d.scan?.window_label ? "listings of the last " + d.scan.window_label : "" }; }, getLabel: "Get new listings", onUpdated: () => refresh() });
+  BAR = mountSourceBar($("#source-bar"), { label: "Listings", source: { name: "cozy.markets", get url() { return `https://cozy.markets/items/${S.itemId}`; } }, job: async () => ({ kind: "items-scan", params: { ids: await allShownIds(), names: [...MISSING_SCROLLS], window_seconds: (Number(S.scanHours) || 24) * 3600 } }),
+    load: async () => { const d = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 }); return { capturedAt: d.scan?.captured_at, count: d.listings?.length, unit: "listings", window: d.scan?.window_label ? "listings of the last " + d.scan.window_label : "" }; }, getLabel: "Get new listings", onUpdated: () => { resetMarket(); return refresh(); } });
 }
 function switchView(v) {
   document.querySelectorAll(".tab").forEach((t) => { const on = /** @type {any} */ (t).dataset.view === v; t.classList.toggle("is-active", on); t.setAttribute("aria-selected", String(on)); });

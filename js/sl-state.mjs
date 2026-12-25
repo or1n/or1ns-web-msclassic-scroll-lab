@@ -1,7 +1,8 @@
 
 import { loadForecast } from "/shared/js/forecast.mjs";
+import { makeSeq, slotsFor, cachedRead } from "./logic.mjs";
 import { scrollCalc, STALE } from "./scroll-api.mjs";
-import { hub, hubEquip, hubPost } from "/shared/js/hub.mjs";
+import { hub, hubAll, hubPost } from "/shared/js/hub.mjs";
 import { eyeView } from "/shared/js/bento.mjs";
 import { html, nothing, render } from "/shared/js/view.mjs";
 import { itemIcon } from "/shared/js/item-icon.mjs";
@@ -52,13 +53,39 @@ export const iconView = (i, cls = "") => itemIcon(i, { size: sizeOf(cls), cls: `
 export const toned = (v, text) => html`<span class=${v >= 0 ? "pos" : "neg"}>${text}</span>`;
 export const iconOf = (i, cls = "") => itemIcon(i, { size: sizeOf(cls), cls: `pick-icon ${cls}`.trim(), eager: cls.includes("hot-icon") || cls.includes("big") });
 
-export async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 60000 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS); } catch { SCROLLMKT = null; } } }
-export async function loadCategory(cat) { if (!CAT[cat]) { try { CAT[cat] = await hubEquip(cat); } catch { CAT[cat] = []; } } return CAT[cat]; }
+// market reads use ttl 0: the module variables are the only cache, and resetMarket() empties them after every scan
+export async function ensureScrollMarket() { if (!HUBSCROLLS.length) { try { HUBSCROLLS = (await hub("/api/items?category=Scrolls&limit=500&fields=id,name,usual", { ttl: 0 })).items; } catch { /* optional */ } } if (!SCROLLMKT) { try { SCROLLMKT = await scrollMarket(HUBSCROLLS, { ttl: 0 }); } catch { SCROLLMKT = null; } } }
+export const loadCategory = (cat) => cachedRead(CAT, cat, async () => (await hubAll(`/api/equip?category=${encodeURIComponent(cat)}`, { ttl: 0 })).items, []);
+/** New scan or changed listings: scroll prices and item lists are read again. */
+export function resetMarket() { HUBSCROLLS = []; SCROLLMKT = null; for (const k of Object.keys(CAT)) delete CAT[k]; }
 
+const itemRuns = makeSeq();
+export let LOADS = 0, LOADERR = null;
+/** Reads the open item. false: another item was opened meanwhile, so draw nothing. A failure is kept in LOADERR (the lab shows it). */
 export async function loadItem() {
+  const run = itemRuns.next(), id = Number(S.itemId);
   status("Loading listings…");
-  DATA = await hub(`/api/listings?item_id=${S.itemId}`, { ttl: 0 });
-  FC = (await loadForecast({ ids: [Number(S.itemId)] })).get(Number(S.itemId)) || null;
+  try {
+    const ok = await readItem(id, () => itemRuns.isCurrent(run));
+    if (ok) { LOADERR = null; LOADS++; }
+    return ok;
+  } catch (e) {
+    if (!itemRuns.isCurrent(run)) return false;
+    DATA = null; FC = null; LAB = null; CLEAN = { kept: [], removed: [] }; UNREAD = 0; LOADERR = e; status(String(e.message || e));
+    return true;
+  }
+}
+async function readItem(id, current) {
+  const data = await hub(`/api/listings?item_id=${id}`, { ttl: 0 });
+  if (!current()) return false;
+  const forecast = loadForecast({ ids: [id] }).then((m) => m.get(id) || null);
+  // the hub keys item data by a simplified name (hyphens and case dropped), so take the one entry that came back
+  const stats1 = hub(`/api/item-stats?names=${encodeURIComponent(data.item.name)}`, { ttl: 20000 }).then((st) => st.stats?.[data.item.name] || Object.values(st.stats || {})[0] || {}).catch(() => ({}));
+  // upgrade slots of a clean copy: the game client knows them exactly
+  const game = data.item?.game_id ? hub(`/api/game/items/${Number(data.item.game_id)}`, { ttl: 600000 }).catch(() => null) : null;
+  const [fc, o, g] = await Promise.all([forecast, stats1, game, ensureScrollMarket()]);
+  if (!current()) return false;
+  DATA = data; FC = fc;
   // not needed for the first screen: the lab values at asks until the calibration arrives, then redraws once
   if (!CAL && !CALWAIT) {
     CALWAIT = true; status("Loading market calibration…");
@@ -67,13 +94,12 @@ export async function loadItem() {
   const slot = slotOf();
   const stats = statsFor(slot);
   if (!S.stat || !stats.includes(S.stat)) S.stat = (KB?.scroll_stats?.[slot] || [])[0] || stats[0] || "watk";
-  BASE = {}; // the hub keys item data by a simplified name (hyphens and case dropped), so take the one entry that came back
-  try { const st = await hub(`/api/item-stats?names=${encodeURIComponent(DATA.item.name)}`, { ttl: 20000 }); const o = st.stats?.[DATA.item.name] || Object.values(st.stats || {})[0] || {}; BASE = Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x?.value])); if (BASE.slots) S.maxSlots = BASE.slots; } catch { /* optional */ }
-  // upgrade slots of a clean copy: the game client knows them exactly
-  if (DATA.item?.game_id) { try { const g = await hub(`/api/game/items/${Number(DATA.item.game_id)}`, { ttl: 600000 }); if (Number.isFinite(g.slots) && g.slots > 0) { S.maxSlots = g.slots; BASE.slots = g.slots; } } catch { /* not in the client */ } }
-  await ensureScrollMarket();
+  BASE = Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x?.value]));
+  S.maxSlots = slotsFor(g?.slots, BASE.slots);
+  if (Number(g?.slots) > 0) BASE.slots = g.slots;
   SCROLLS = scrollSet({ slot, stat: S.stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL });
-  try { await recompute(); } catch (e) { LAB = null; CLEAN = { kept: [], removed: [] }; status(String(e.message || e)); }
+  try { if (!(await recompute())) return current(); } catch (e) { if (!current()) return false; LAB = null; CLEAN = { kept: [], removed: [] }; status(String(e.message || e)); }
+  return current();
 }
 // cozy.markets shows a listing's stats only for some items (Claw, Gloves, Earring); for Shoes, Hats, Capes... a listing has its slots but no stat.
 // When NO listing of this item shows the chosen stat, every listing with known slots counts as the item's base value (or the value you set):

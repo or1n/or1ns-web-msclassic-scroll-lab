@@ -16,8 +16,9 @@ import { mountVariantPanel } from "/shared/js/variant-panel.mjs";
 import { enhanceInputs } from "/shared/js/inputs.mjs";
 import { genderOf, genderOk } from "/shared/js/gender.mjs";
 import { stepsView, merchSummary, routeSummary, planView } from "./steps.mjs";
+import { FILTERS, applyFilter, compareKey, keepNode, pickItem } from "./logic.mjs";
 import { usable, statsFor, STAT_LABEL, norm } from "/shared/js/scrolls-catalog.mjs";
-import { ageMinutes, sellFactorFor, $, CAT, CLEAN, DATA, FC, ITEMMETA, ITEMSCANNED, LAB, S, SCROLLS, UNREAD, USED, active, addFirst, addTo, baseOfStat, gLabel, hubPostJson, iconView, labBody, labSettings, listings, loadCategory, loadItem, recompute, save, slotOf, sorts, stateLabel, status, toned, unitOf } from "./sl-state.mjs";
+import { ageMinutes, sellFactorFor, $, CAT, CLEAN, DATA, FC, ITEMMETA, ITEMSCANNED, LAB, S, SCROLLS, UNREAD, USED, active, addFirst, addTo, baseOfStat, gLabel, hubPostJson, iconView, labBody, labSettings, listings, loadCategory, loadItem, LOADERR, LOADS, recompute, save, slotOf, sorts, stateLabel, status, toned, unitOf } from "./sl-state.mjs";
 import { scan } from "./sl-hot.mjs";
 import { mountBar, refresh, refreshNow } from "./sl-start.mjs";
 
@@ -40,7 +41,8 @@ const whereText = (l) => [l.listed_at ? "🕒 " + (ago(l.listed_at)) : null, l.c
 // ---------- compare every variant of this slot ----------
 // A scroll route is about the slot, never one item: steel, adamantium, blood, dark... claws of the same level are all candidates, so the cheapest way
 // to reach a target total is looked for across every scanned item of this kind and level, with its own listings, prices and slots.
-const CMP = new Map();   // item id + stat + target -> row (kept until the data changes)
+const CMP = new Map();   // compareKey -> rows, kept until the data changes
+export const clearCompare = () => CMP.clear();
 async function renderCompare(token, target) {
   const box = $("#compare-box"); if (!box || !DATA?.item) return;
   const cur = DATA.item, cat = cur.site_sub || S.cat;
@@ -54,7 +56,7 @@ async function renderCompare(token, target) {
   const unscanned = peers.filter((p) => !ITEMSCANNED.has(p.id));
   const scanned = peers.filter((p) => ITEMSCANNED.has(p.id));
   $("#cmp-msg") && ($("#cmp-msg").textContent = `Comparing ${scanned.length} of ${peers.length} variants on the hub…`);
-  const key = [scanned.map((p) => p.id).join(","), S.stat, target, S.fee, S.sellQ, S.destroy, S.riskTol, S.sellBasis, S.maxSlots].join("|");
+  const key = compareKey({ ids: scanned.map((p) => p.id), settings: labSettings(), target, scrolls: active(), scannedAt: DATA.scan?.captured_at });
   if (!CMP.has(key)) {
     try {
       const r = await scrollCalc("compare", { settings: labSettings(), scrolls: active(), peerIds: scanned.map((p) => p.id), target, targets: [...new Set([target, ...LAB.ladder.map((x) => x.target).filter((x) => x >= target - 3 && x <= target + 4)])].slice(0, 12) }, { key: "compare", delay: 150 });
@@ -101,11 +103,11 @@ function drawRoutes(all, cur) {
 let CMPTOKEN = 0;
 
 // ---------- market history of this item (saved by the Chrome extension on every scan) ----------
-async function renderHistory() {
-  const box = $("#history-box"); if (!box || !DATA?.item) return;
+function renderHistory(box) {
+  if (!box || !DATA?.item) return;
   const item = DATA.item;
   // the box says what it reads (percent, time left) until the history is there; a failure shows the error and Try again, never an empty box
-  loadInto(box, { label: "Reading market history", load: async ({ progress }) => { progress(0.1, `Reading the history of ${item.name}`); const h = await hub(`/api/history?item_id=${item.id}`, { ttl: 20000 }); progress(0.9, "Drawing the history"); return h; },
+  loadInto(box, { label: "Reading market history", load: async ({ progress }) => { progress(0.1, `Reading the history of ${item.name}`); const h = await hub(`/api/history?item_id=${item.id}`, { ttl: 0 }); progress(0.9, "Drawing the history"); return h; },
     render: (h, el) => drawHistory(h, el, item) });
 }
 function drawHistory(h, box, item) {
@@ -151,16 +153,16 @@ function arrangeLab() {
   }
 }
 { const lab = document.getElementById("lab"); if (lab) { let t = 0; new MutationObserver(() => { arrangeLab(); clearTimeout(t); t = /** @type {any} */ (setTimeout)(arrangeLab, 600); }).observe(lab, { childList: true, subtree: true }); arrangeLab(); } }
-document.addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest?.("[data-group-item]"); if (!b) return; S.itemId = Number(b.dataset.groupItem); S.unread = null; save();
+document.addEventListener("click", async (e) => { const b = /** @type {any} */ (e.target).closest?.("[data-group-item]"); if (!b) return; pickItem(S, b.dataset.groupItem); save();
   // only the item's own blocks change: the characters, filters and picker above stay as they are (no full redraw, no jump)
   document.querySelectorAll("[data-group-item]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-  await keepPosition(document.body, async () => { await loadItem(); renderLab(); mountBar(); }, { key: b.dataset.groupItem });
+  await keepPosition(document.body, async () => { if (!(await loadItem())) return; renderLab(); mountBar(); }, { key: b.dataset.groupItem });
   status(`${DATA?.item?.name || "Item"}: ${listings().length} listings kept.`); });
 
 export function renderLab() { return keepPosition(document.body, renderLabNow); }
 function renderLabNow() {
   const host = $("#lab");
-  if (!LAB) { fresh(errorBanner({ message: "The hub could not work this item out", onRetry: () => refresh() }), host); return; }
+  if (!LAB) { fresh(errorBanner({ message: "The hub could not work this item out", error: LOADERR, onRetry: () => refresh() }), host); return; }
   const m = { cells: LAB.cells }, unit = unitOf(), sc = active();
   const target = LAB.route.target;
   const cur = { target, built: LAB.route.built, finished: LAB.route.finished };
@@ -176,7 +178,7 @@ function renderLabNow() {
         <label class="field"><span class="field__label">Target total (at least) · clean ${cleanLo != null ? gLabel(cleanLo) + "–" + gLabel(cleanHi) : "?"}</span><input id="b-target" type="number" value="${target}" step="${unit}" min=${cleanLo ?? nothing}></label>
         <label class="field"><span class="field__label" title="How many you buy before you start reselling the failed ones, so you do not run back and forth for every single item">Items I buy at a time</span><input id="b-batch" type="number" min="1" max="200" value="${S.batch || 5}"></label></div>
       ${UNREAD ? html`<p class="small muted">${STAT_LABEL[S.stat] || S.stat} is not shown on any listing of this item (cozy.markets does not give it for ${DATA?.item?.site_sub || "this kind of item"}), so the ${UNREAD} listings with known slots count as ${gLabel(baseOfStat())}. <label class="field" ${sty("display:inline-flex;gap:.4rem;align-items:center")}>Count them as <input id="b-unread" type="number" step="${unit}" value="${baseOfStat()}" ${sty("width:5rem")}></label></p>` : ""}
-      ${sc.length ? "" : html`<p class="empty">No usable scroll for ${STAT_LABEL[S.stat] || S.stat} on this slot yet: its gain or price is unknown. Enter them under “Scrolls & rules” below (nothing is guessed).</p>`}
+      ${sc.length ? "" : html`<p class="empty">No usable scroll for ${STAT_LABEL[S.stat] || S.stat} on this slot yet: its gain or price is unknown (nothing is guessed). See “Scrolls & rules” below, then scan the scrolls.</p>`}
       <div class="route-cards">
         <div class="rcard"><small>Scroll route</small><b>${cur.built ? (cur.built.cost < 0 ? "profit " + meso(-cur.built.cost) : meso(cur.built.cost)) : "—"}</b><span>expected net cost${cur.built?.limited ? " · sells only when slots are used up" : ""}</span></div>
         <div class="rcard"><small>Buy it finished</small><b>${cur.finished ? meso(cur.finished.price) : "—"}</b><span>${cur.finished ? (stateLabel(cur.finished.slots ?? cur.finished.stats.slots, cur.finished.stats[S.stat])) + whereText(cur.finished) + (LAB.route.finishedFresh ? "" : " · ⚠ listed over an hour ago: may be gone") : "nobody lists one"}</span></div>
@@ -196,8 +198,8 @@ function renderLabNow() {
     { key: "startN", label: "Starts for sale", num: true, cell: (r) => (r.startN == null ? "—" : r.startN < 3 ? html`<span class="neg" title=${`Only ${r.startN} listing${r.startN === 1 ? "" : "s"} of the state you start from: a one-off, not something to repeat`}>${r.startN}</span>` : r.startN) }], rows: ladder, sort: sorts.ladder }), $("#ladder"));
   drawLadder(); bindSort($("#ladder"), sorts.ladder, drawLadder);
   $("#b-batch")?.addEventListener("change", (e) => { S.batch = Math.max(1, Math.min(200, Number(/** @type {any} */ (e.target).value) || 5)); save(); keepPlace(() => renderLab(), e.target); });
-  $("#b-target").addEventListener("change", async (e) => { S.target = Number(/** @type {any} */ (e.target).value); save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });   // the box stays where it is on screen
-  $("#b-unread")?.addEventListener("change", async (e) => { S.unread = /** @type {any} */ (e.target).value === "" ? null : Number(/** @type {any} */ (e.target).value); save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
+  $("#b-target").addEventListener("change", (e) => { S.target = Number(/** @type {any} */ (e.target).value); save(); recalc(e.target); });   // the box stays where it is on screen
+  $("#b-unread")?.addEventListener("change", (e) => { S.unread = /** @type {any} */ (e.target).value === "" ? null : Number(/** @type {any} */ (e.target).value); save(); recalc(e.target); });
   $("#b-stat").addEventListener("change", async (e) => { S.stat = /** @type {any} */ (e.target).value; S.target = null; S.unread = null; save(); await keepPlace(refreshNow, e.target); });
 
   // merching: cards for the best listings, the full table underneath
@@ -216,7 +218,10 @@ function renderLabNow() {
         <span class="mcard__acts"><button type="button" class="btn btn--sm" data-plan="${i}">Steps</button><button type="button" class="btn btn--sm btn--ghost" data-gone="${i}" title="Gone, sold or fake: remove it from the data for good">Unavailable</button></span></footer>
     </article>`;
   addTo(host, html`<div id="history-box"></div>`);
-  renderHistory();
+  // history and variants are read once per loaded item: a redraw (batch, filters) keeps their nodes
+  const hist = keepNode(KEPT, "history", `${S.itemId}|${LOADS}`, () => document.createElement("div"));
+  $("#history-box").append(hist.node);
+  if (hist.isNew) renderHistory(hist.node);
   addTo(host, html`<div id="compare-box"></div><div id="routes-box"></div>`);
   renderCompare(++CMPTOKEN, target);
   addTo(host, tileView(`Merching ${DATA?.item?.name || ""}: which listings to buy`, html`${S.fee ? "" : html`<p class="small muted">Every sale pays the 3% meso tax of the market (trades, Free Market shops and NX stalls alike). The seller gets 97%; what you pay as a buyer is unchanged.</p>`}
@@ -245,7 +250,7 @@ function renderLabNow() {
     if (plan) { const r = rows[Number(plan.dataset.plan)]; if (r) { const nm = (s0, g0) => `${s0} slot${s0 === 1 ? "" : "s"} left, ${gLabel(g0)} ${STAT_LABEL[S.stat] || S.stat}`; fresh(skeletonTable({ rows: 4, cols: 3, label: "Working out the steps" }), $("#merch-plan")); try { const tb = (await scrollCalc("policy", labBody({ s: r.s, g: r.g, price: r.price }), { key: "policy" })).table; if (tb) fresh(tileView(`Plan for the ${meso(r.price)} listing`, planView({ summary: merchSummary(tb, { price: r.price, stat: nm }), tree: stepsView(tb, { state: nm }) }), { sub: `${(nm(r.s, r.g))}.` }), $("#merch-plan")); } catch (err) { fresh(errorBanner({ error: err }), $("#merch-plan")); } } }
     if (gone) { const r = rows[Number(gone.dataset.gone)]; if (r?.sig) { await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: r.sig, price: r.price, reason: "unavailable", detail: { shop: r.shop, channel: r.channel, room: r.room, state: stateLabel(r.s, r.g) } }); await refresh(); } }
   };
-  $("#m-age").addEventListener("change", async (e) => { S.ageValue = Math.max(1, Math.min(60, Number(/** @type {any} */ (e.target).value) || 60)); S.ageUnit = "min"; save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
+  $("#m-age").addEventListener("change", (e) => { S.ageValue = Math.max(1, Math.min(60, Number(/** @type {any} */ (e.target).value) || 60)); S.ageUnit = "min"; save(); recalc(e.target); });
 
   // every choice at one state, side by side: nothing is ruled out in advance
   addTo(host, tileView("Every option at one state", html`<p class="small muted">Pick slots left and the gain so far: the value of selling as it is and of each scroll once (then playing on the best way), from the market and scroll prices above. The best row is what the plan does.</p>
@@ -267,10 +272,12 @@ function renderLabNow() {
 
   // clean stat variants (below average, base, above average): buy which one, scroll it, resell; every first-slot choice priced
   addTo(host, tileView("Clean variants: buy and scroll", html`<div id="variants-out"></div>`));
-  mountVariantPanel($("#variants-out"), { itemId: S.itemId, target: Number(S.target) || null, scrolls: usable(SCROLLS || []), stats: [S.stat === "critDmg" ? "critDamage" : S.stat] });
+  const vArgs = { itemId: S.itemId, target: Number(S.target) || null, scrolls: usable(SCROLLS || []), stats: [S.stat === "critDmg" ? "critDamage" : S.stat] };
+  const variants = keepNode(KEPT, "variants", JSON.stringify([vArgs, LOADS]), () => document.createElement("div"));
+  $("#variants-out").append(variants.node);
+  if (variants.isNew) mountVariantPanel(variants.node, vArgs);
   // background data, collapsed
   addTo(host, html`<section class="tile-surface" id="lab-filters"><header class="tile__head"><h2 class="tile__title">Market states and filters</h2><p class="tile__sub">Resale, risk, capital and which listings count as real, for every item below</p></header><div class="tile__body">${assumptionsHtml()}</div></section><details class="more tile-surface pad" open><summary>Market states (price of every slots × stat)</summary><div id="cells"></div></details><details class="more tile-surface pad" open><summary>Scrolls & rules for ${STAT_LABEL[S.stat] || S.stat}</summary><div id="sc-table"></div></details>`);
-  bindAssumptions();
   const gone = DATA?.removed || [];
   addTo(host, html`<details class="more tile-surface pad" open><summary>Removed listings (${gone.length}): marked unavailable</summary>${gone.length ? html`<div class="removed">${gone.map((g, i) => html`<div class="removed__row"><span>${meso(g.price)} · ${stateLabel(g.slots ?? g.stats?.slots, g.stats?.[S.stat])} · ${g.shop || "seller unknown"} · ${g.channel != null ? "Ch " + g.channel : ""}</span><button type="button" class="btn btn--sm" data-restore="${i}">Bring back</button></div>`)}</div>` : html`<p class="empty">Nothing removed.</p>`}</details>`);
   host.querySelectorAll("[data-restore]").forEach((bt) => bt.addEventListener("click", async () => { const g = gone[Number(bt.dataset.restore)]; await hubPostJson("/api/listing-flags", { item_id: S.itemId, sig: g.sig, restore: true }); await refresh(); }));
@@ -292,11 +299,18 @@ function assumptionsHtml() {
     <label class="field"><span class="field__label">Hide above (% of usual)</span><input id="f-high" type="number" min="100" max="2000" value="${S.high}"></label></div>
     <p class="small muted">${CLEAN.removed.length ? `${CLEAN.removed.length} listing(s) hidden as mistakes: ${CLEAN.removed.slice(0, 4).map((x) => meso(x.price) + " vs usual " + meso(x.usual)).join(", ")}${CLEAN.removed.length > 4 ? ", …" : ""}.` : "No listing was hidden as a mistake."}</p>`;
 }
-function bindAssumptions() {
-  const num = (id, key) => $(id).addEventListener("change", async (e) => { S[key] = Number(/** @type {any} */ (e.target).value) || 0; save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
-  $("#f-basis").addEventListener("change", async (e) => { S.sellBasis = /** @type {any} */ (e.target).value; save(); await recompute().catch(() => {}); keepPlace(() => renderLab(), e.target); });
-  num("#f-q", "sellQ"); num("#f-risk", "riskTol"); num("#f-cap", "capital"); num("#f-low", "low"); num("#f-high", "high");
+const KEPT = new Map();
+/** A setting changed: ask the hub again and redraw; a failure is said on the status line, never hidden. */
+async function recalc(el) {
+  try { await recompute(); } catch (e) { status(`Could not recalculate: ${e.message}. The numbers shown are from before this change.`); return; }
+  keepPlace(() => renderLab(), el);
 }
+// one listener for the filters: the block moves to the top of the page and is replaced on redraws, so it is never bound per element
+document.addEventListener("change", (e) => {
+  const t = /** @type {any} */ (e.target);
+  if (!Object.hasOwn(FILTERS, t?.id)) return;
+  applyFilter(S, t.id, t.value); save(); recalc(t);
+});
 export function renderScrollRules() {
   const rows = SCROLLS.map((x) => ({ ...x }));
   const draw = () => {
@@ -311,6 +325,6 @@ export function renderScrollRules() {
       { key: "hubPrice", label: "Usual sold", num: true, cell: (r) => (r.hubPrice != null ? meso(r.hubPrice) : "—") },
     ], rows, sort: sorts.scrolls, empty: "No scrolls for this slot and stat." })}`, $("#sc-table"));
   };
-  draw(); bindSort($("#sc-table"), sorts.scrolls, draw);
-  $("#sc-table").addEventListener("change", (e) => { const i = /** @type {any} */ (e.target).closest(".sc-in-disabled"); if (!i) return; const o = (S.custom[i.dataset.id] = S.custom[i.dataset.id] || {}); o[i.dataset.f] = i.value === "" ? null : Number(i.value); save(); refresh(); });
+  draw();
+  if (!$("#sc-table").dataset.sortBound) bindSort($("#sc-table"), sorts.scrolls, draw);   // drawn again when the "seen used" counts arrive: bind once
 }

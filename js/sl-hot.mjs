@@ -11,8 +11,10 @@ import { meso, pct, ago, ageClass } from "/shared/js/bento.mjs";
 import { html, fresh, sty } from "/shared/js/view.mjs";
 import { getGender, setGender, genderSelect } from "/shared/js/gender.mjs";
 import { stepsView, merchSummary, planView } from "./steps.mjs";
+import { pickItem, statsByName } from "./logic.mjs";
+import { clearCompare } from "./sl-item.mjs";
 import { scrollSet, usable, statsFor, STAT_LABEL } from "/shared/js/scrolls-catalog.mjs";
-import { $, CAT, CATS, DATA, FACTS, HOT, HUBSCROLLS, ITEMMETA, KB, MISSING_SCROLLS, NPCSCROLL, S, SCROLLMKT, SLOT_OF, STAT_CHIPS, TIER_GLYPH, catTabs, ensureScrollMarket, fmtG, heroChips, iconOf, listings, loadCategory, loadItem, pickTile, save, scrollIdsFor, set_HOT, set_ITEMMETA, set_ITEMSCANNED, set_NPCSCROLL, status, visibleItems } from "./sl-state.mjs";
+import { $, CAT, CATS, DATA, FACTS, HOT, HUBSCROLLS, ITEMMETA, KB, MISSING_SCROLLS, NPCSCROLL, S, SCROLLMKT, SLOT_OF, STAT_CHIPS, TIER_GLYPH, catTabs, ensureScrollMarket, fmtG, heroChips, iconOf, listings, loadCategory, loadItem, pickTile, resetMarket, save, scrollIdsFor, set_HOT, set_ITEMMETA, set_ITEMSCANNED, set_NPCSCROLL, status, visibleItems } from "./sl-state.mjs";
 import { renderLab } from "./sl-item.mjs";
 import { mountBar, refresh, renderData } from "./sl-start.mjs";
 
@@ -55,7 +57,7 @@ export function renderChars() {
   const ch = $("#citizen-host", box);
   if (ch) bindCitizenBox(ch, () => { const mc = mainChar(); if (mc) { mc.citizen = getCitizen(); save(); const sp = box.querySelector(`[data-char-main="${mc.id}"]`)?.closest(".chip")?.querySelector(".muted"); if (sp) sp.textContent = `${mc.job} Lv ${mc.level} · ${mc.citizen.town || "no town"} · grade ${mc.citizen.grade ?? 0}` + Object.entries(mc.citizen.craft || {}).filter(([, v]) => v).map(([k, v]) => ` · ${k} ${v}`).join(""); } loadNpcPrices().then((p) => { set_NPCSCROLL(p); refresh(); }).catch(() => {}); });
 }
-export const again = async () => { renderChars(); if (S.cat !== "Hot") return; set_HOT(null); await renderHot(); };   // the characters changed: work the ways out again from the data already read
+export const again = async () => { renderChars(); set_HOT(null); await renderPicker(); };   // the characters changed: work the ways out again from the data already read
 document.addEventListener("click", (e) => {
   const tb = /** @type {any} */ (e.target).closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
   const ce = /** @type {any} */ (e.target).closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
@@ -112,9 +114,9 @@ const riskChips = (r) => {
 // The normal stats of each item (its own page), so a listing is compared with the normal one, not with zero.
 const NORMAL = {};
 async function loadNormal(names) {
-  for (const n of [...new Set(names)].filter((x) => x && !(x in NORMAL))) {
-    try { const j = await hub("/api/item-stats?names=" + encodeURIComponent(n), { ttl: 60000 }); NORMAL[n] = Object.values(j.stats || {})[0] || {}; } catch { NORMAL[n] = {}; }
-  }
+  const want = [...new Set(names)].filter((x) => x && !(x in NORMAL));
+  if (!want.length) return;
+  try { const j = await hub("/api/item-stats?names=" + want.map(encodeURIComponent).join("|"), { ttl: 60000 }); Object.assign(NORMAL, statsByName(want, j.stats)); } catch { /* not remembered: asked again next time */ }
 }
 // listing vs normal, for every stat the item has normally: "LUK 2 of 3 (below normal)"
 const vsNormal = (name, listingStats) => Object.entries(NORMAL[name] || {}).filter(([k, v]) => v && Number.isFinite(v.value) && !/^(range_|npc_|price|usual)/.test(k)).map(([k, v]) => {
@@ -153,8 +155,8 @@ async function renderHot() {
   HOTOPEN = -1;
   const host = $("#picker");
   keepSize(host, () => { fresh([tierBar(), html`<section class="tile-surface pad"><h2 class="hero__name">🔥 Hot: the best ways to make mesos by scrolling</h2><div class="pick-tools">${genderSelect("p-gender")}</div><p class="small muted">From every scanned item (${ITEMMETA.length}). Each way is one listing to buy, the scroll steps (or a plain resale), and what the result sells for. <b>Outliers</b>: listings of the last hour that pay a high percentage (they can lose: see the odds). <b>Steady</b>: listings of the last 6 hours that pay on the 6 hour, 24 hour and all-listing price lists, and win most of the time. Sure, Steady and Gamble say how often a way ends with a profit. An item is only sold in a state that 3+ listings really show, so a failed scroll is never counted at a made-up price. Click a way for the steps. Shoes, Hats, Capes and the like cannot be priced (the site does not show their stats) and are left out.</p><div class="cluster" role="group" aria-label="How to look at the market">${Object.entries(HOT_MODES).map(([k, m]) => html`<button type="button" class="seg__btn${(S.hotMode || "steady") === k ? " is-active" : ""}" data-hot-mode="${k}" aria-pressed="${(S.hotMode || "steady") === k}" title="${m.hint}">${m.label}</button>`)}<label class="field"><span class="field__label" title="A steady way must win at least this often">Wins at least (%)</span><input id="hot-minp" type="number" min="1" max="100" step="5" value="${S.minP ?? 70}"></label><label class="field"><span class="field__label" title="How long you need to get to the shop: used for the chance a listing is still there">Minutes to get there</span><input id="hot-react" type="number" min="0" max="240" step="5" value="${S.reactionMin ?? 30}"></label><label class="field"><span class="field__label" title="An outlier must pay at least this percentage of what you put in">Outlier at least (% profit)</span><input id="hot-minroi" type="number" min="1" max="1000" step="5" value="${S.minRoi ?? 25}"></label></div><p class="small muted" id="hot-hint">${(HOT_MODES[S.hotMode || "steady"] || HOT_MODES.all).hint}</p><div id="hot-detail"></div><div id="hot-plan"></div><div id="hot-body"><p class="empty" id="hot-msg">Working out the ways…</p></div></section>`], host); });
-  if (HOT) await loadNormal(HOT.map((w) => w.item.name));
   if (!HOT) { try { const got = await loadHot(); if (got === null) return; set_HOT(got); } catch (err) { const b = $("#hot-body"); if (b) fresh(errorBanner({ message: "The hub could not search the ways", error: err, onRetry: () => renderHot() }), b); return; } }
+  await loadNormal((HOT || []).map((w) => w.item.name));
   const body = $("#hot-body"); if (!body || S.cat !== "Hot") return;
   const plan = $("#hot-plan"); if (plan) fresh(hotPlan(HOT || []), plan);
   fresh(HOT?.length ? html`<div class="mcards">${HOT.map(hotCard)}</div><p class="small muted">${HOT.length} way${HOT.length === 1 ? "" : "s"} found${HOT.length < 20 ? ": that is all the data supports right now." : "."}</p>`
@@ -164,7 +166,7 @@ async function renderHot() {
 
 export async function renderPicker() {
   if (S.cat === "Hot") return renderHot();
-  if (S.cat === "Fav") { for (const c of CATS) await loadCategory(c); } else await loadCategory(S.cat);
+  if (S.cat === "Fav") await Promise.all(CATS.map(loadCategory)); else await loadCategory(S.cat);
   const { shown, hidden } = visibleItems(S.cat);
   const cur = (S.cat === "Fav" ? CATS.flatMap((c) => CAT[c] || []) : (CAT[S.cat] || [])).find((i) => i.id === S.itemId) || (DATA?.item ? { id: DATA.item.id, name: DATA.item.name, level: DATA.item.level, usual: DATA.item.usual, icon_url: DATA.item.icon_url, stats: {}, job: null } : null);
     keepSize($("#picker"), () => { fresh(html`
@@ -206,17 +208,17 @@ export function bindPicker() {
     const hot = /** @type {any} */ (e.target).closest("[data-hot]"), hotLab = /** @type {any} */ (e.target).closest("[data-hot-lab]"), hotMode = /** @type {any} */ (e.target).closest("[data-hot-mode]");
     if (hotMode) { S.hotMode = hotMode.dataset.hotMode; save(); set_HOT(null); await renderHot(); return; }
     if (/** @type {any} */ (e.target).closest("[data-hot-close]")) { HOTOPEN = -1; fresh("", $("#hot-detail")); $("#hot-body")?.querySelectorAll(".hot-card.is-on").forEach((x) => x.classList.remove("is-on")); return; }
-    if (hotLab && HOT) { const r = HOT[Number(hotLab.dataset.hotLab)]; if (r) { S.cat = r.item.category; S.itemId = r.item.id; S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; S.unread = null; save(); await refresh(); $("#lab")?.scrollIntoView({ behavior: "smooth" }); } return; }
+    if (hotLab && HOT) { const r = HOT[Number(hotLab.dataset.hotLab)]; if (r) { S.cat = r.item.category; pickItem(S, r.item.id); S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; S.unread = null; save(); await refresh(); $("#lab")?.scrollIntoView({ behavior: "smooth" }); } return; }
     if (hot && HOT) {
       HOTOPEN = Number(hot.dataset.hot); const r = HOT[HOTOPEN];
       // everything below the way is about THIS item and stat: its market, route, merching and scroll rules
-      S.itemId = r.item.id; S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; S.unread = null; save();
-      await loadItem(); renderLab(); renderData(); mountBar();
+      pickItem(S, r.item.id); S.stat = r.stat; S.target = r.bestEnd ? r.bestEnd.g : null; save();
+      if (!(await loadItem())) return; renderLab(); renderData(); mountBar();
       fresh(hotDetail(r), $("#hot-detail")); $("#hot-body").querySelectorAll(".hot-card").forEach((x, i) => x.classList.toggle("is-on", i === HOTOPEN)); $("#hot-detail").scrollIntoView({ behavior: "smooth", block: "start" }); return; }
     if (cat) { S.cat = cat.dataset.cat; save(); await renderPicker(); return; }
     if (fav) { const id = fav.dataset.fav; S.favs[id] ? delete S.favs[id] : (S.favs[id] = true); save(); await renderPicker(); return; }
     if (eye) { const id = eye.dataset.eye; S.hidden[id] ? delete S.hidden[id] : (S.hidden[id] = true); save(); await renderPicker(); return; }
-    if (pick) { S.itemId = Number(pick.dataset.id); S.unread = null; save(); await refresh(); return; }
+    if (pick) { pickItem(S, pick.dataset.id); save(); await refresh(); return; }
     if (/** @type {any} */ (e.target).id === "scan-item" && !visibleItems(S.cat === "Fav" ? "Fav" : S.cat).shown.concat(visibleItems(S.cat).hidden).some((i) => i.id === S.itemId)) { const m = $("#scan-msg"); if (m) m.textContent = "This item is not for your characters' class or level, is NX or cannot be had: not scanned."; return; }
     if (/** @type {any} */ (e.target).id === "scan-item") return scan([S.itemId, ...scrollIdsFor(SLOT_OF[DATA?.item?.site_sub] ? DATA.item.site_sub : S.cat)], "this item and its scrolls");
     if (/** @type {any} */ (e.target).id === "scan-scrolls") return scan(scrollIdsFor(S.cat), `${S.cat === "Fav" ? "all" : S.cat} scrolls`);
@@ -227,13 +229,16 @@ export function bindPicker() {
     const id = /** @type {any} */ (e.target).id;
     if (id === "p-gender") setGender(/** @type {any} */ (e.target).value); else if (id === "p-job") S.job = /** @type {any} */ (e.target).value; else if (id === "p-lv1") S.lvMin = Number(/** @type {any} */ (e.target).value) || 0; else if (id === "p-lv2") S.lvMax = Number(/** @type {any} */ (e.target).value) || 0;
     else if (id === "p-scanh") S.scanHours = Number(/** @type {any} */ (e.target).value); else if (id === "p-q") S.q = /** @type {any} */ (e.target).value; else if (id === "p-sort") S.sort = /** @type {any} */ (e.target).value; else return;
+    if (S.cat === "Hot") set_HOT(null);   // a filter changed: the ways are searched again
     save(); await renderPicker();
   });
 }
 // every item not hidden (hidden items and hidden categories stay out) and every scroll for those categories
 export async function allShownIds() {
   const ids = [];
-  for (const c of CATS) { if (S.hiddenCats?.[c]) continue; await loadCategory(c); ids.push(...visibleItems(c).shown.map((i) => i.id), ...scrollIdsFor(c)); }
+  const cats = CATS.filter((c) => !S.hiddenCats?.[c]);
+  await Promise.all(cats.map(loadCategory));
+  for (const c of cats) { ids.push(...visibleItems(c).shown.map((i) => i.id), ...scrollIdsFor(c)); }
   return [...new Set(ids)];   // the extension finds the site id of any item the hub numbered itself
 }
 let scanning = false;
@@ -249,7 +254,7 @@ export async function scan(ids, what, extra = {}) {
     const j = await getNewData({ kind: "items-scan", params: { ids, names: [...MISSING_SCROLLS], window_seconds: (Number(S.scanHours) || 24) * 3600, ...extra } }, { onProgress: (t) => say(t) });
     LAST_SCAN = `Done: ${j.result?.count} items, ${j.result?.listings} listings saved${j.result?.rate_limited ? ` (the site slowed us down ${j.result.rate_limited}×, handled)` : ""}.`;
     say(LAST_SCAN);
-    await refreshScanned(); await refresh();
+    resetMarket(); clearCompare(); await refreshScanned(); await refresh();
     // the redraw replaces the message line: show the last result again, so "Scan N variants" never looks like it did nothing
     const m2 = $("#scan-msg"); if (m2) m2.textContent = LAST_SCAN;
   } catch (err) { LAST_SCAN = err.message; say(err.message); } finally { scanning = false; }
