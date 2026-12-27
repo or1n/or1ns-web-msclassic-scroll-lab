@@ -75,7 +75,7 @@ Wide screens: the same page at 2560 and 3840 wide.
 
 **The cheapest route**
 
-<img src="docs/screenshots/f6-cheapest-route.png" width="900" alt="The cheapest route">
+<img src="docs/screenshots/f6-cheapest-route.png" width="480" alt="The cheapest route">
 
 **Compare the group**
 
