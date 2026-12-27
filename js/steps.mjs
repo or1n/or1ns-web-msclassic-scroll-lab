@@ -38,7 +38,7 @@ export function merchSummary(t, { price, stat, salesSeen = null }) {
   const sells = t.rows.filter((r) => r.kind === "sell" || r.kind === "stuck").sort((a, b) => b.p - a.p);
   const ends = sells.slice(0, 6).map((r) => ({ p: r.p, tone: "sell", title: stat(r.s, r.g), note: r.conf === "npc" ? "NPC shop price" : r.conf === "interpolated" ? "estimated between listed states" : `${r.listed ?? "?"} listed`, value: "sells ~" + meso(r.sellFor ?? 0) }));
   if (t.destroyed > 0.0005) ends.push({ p: t.destroyed, tone: "bad", title: "Item destroyed", note: "you get nothing back", value: "0" });
-  return html`${kpiBlock([{ value: meso(price), label: "you pay for the item" }, { value: "~" + meso(t.spend), label: "scrolls, on average" }, { value: "~" + meso(price + t.spend), label: "invested in total" }, { value: "~" + meso(t.gross), label: salesSeen === false ? "what others ask for it, after the 3% tax (no sales seen yet)" : "sells for on average, after the 3% tax" }, { value: (t.value >= 0 ? "+" : "") + meso(t.value), label: "profit per item, on average", tone: t.value >= 0 ? "good" : "bad" }])}
+  return html`${kpiBlock([{ value: meso(price), label: "you pay for the item" }, { value: "~" + meso(t.spend), label: "scrolls, on average" }, { value: "~" + meso(price + t.spend), label: "invested in total" }, { value: "~" + meso(t.gross), label: salesSeen === false ? "what others ask for it, after tax (no sales seen yet)" : "sells for on average, after tax" }, { value: (t.value >= 0 ? "+" : "") + meso(t.value), label: "profit per item, on average", tone: t.value >= 0 ? "good" : "bad" }])}
     ${salesSeen === false ? html`<p class="small neg">No sales of this item are recorded yet: the sell price is what other sellers ask, not what buyers paid. Asks often sell lower or not at all. Run the price-history scan to check.</p>` : nothing}
     <p class="small muted">An average over many items, never what one try gives. Every way it can end (a failed scroll is only resold at a price someone really lists, or the NPC price):</p>${outcomeList(ends)}`;
 }
@@ -46,14 +46,14 @@ export function merchSummary(t, { price, stat, salesSeen = null }) {
 /** The route: cost per finished item, tries, and how it works out for a batch you buy at once. */
 export function routeSummary(t, { start, cost, batch = 5 }) {
   const p = t.done, k = Math.max(1, Math.round(batch));
-  const anyOf = 1 - Math.pow(1 - p, k), failsLeft = k * (1 - p), perItem = start + t.spend - t.resale;
+  const anyOf = 1 - Math.pow(1 - p, k), failsLeft = k * Math.max(0, 1 - p - t.destroyed), perItem = start + t.spend - t.resale;
   const ends = t.rows.filter((r) => r.kind === "done" || r.kind === "abandon" || r.kind === "stuck").sort((a, b) => b.p - a.p).slice(0, 6).map((r) => r.kind === "done"
     ? { p: r.p, tone: "good", title: "Finished: " + (`${r.s} slot${r.s === 1 ? "" : "s"} left, +${r.g}`), note: "the item you wanted", value: "keep it" }
     : { p: r.p, tone: "sell", title: "Give up: " + (`${r.s} slot${r.s === 1 ? "" : "s"} left, +${r.g}`), note: "resell it and try again", value: "sells ~" + meso(r.sellFor ?? 0) });
   if (t.destroyed > 0.0005) ends.push({ p: t.destroyed, tone: "bad", title: "Item destroyed", note: "nothing back", value: "0" });
   return html`${kpiBlock([{ value: meso(cost), label: "net cost of one finished item" }, { value: pc(p), label: "of tries reach the target" }, { value: Number.isFinite(t.attempts) ? t.attempts.toFixed(1) : "∞", label: "tries needed, on average" }, { value: "~" + meso(perItem), label: "net cost of one try" }])}
     <p class="small muted">Every way one try can end:</p>${outcomeList(ends)}
-    <div class="batch"><b>Buying ${k} at a time</b><p class="small">The chance that at least one of ${k} reaches the target is <b>${pc(anyOf)}</b>. You will have about <b>${failsLeft.toFixed(1)}</b> failed items to resell per batch, and a batch costs about <b>${meso(k * perItem)}</b> net (before the finished one is counted).${anyOf > 0 && anyOf < 1 ? html` Expect about <b>${(1 / anyOf).toFixed(1)}</b> batches.` : nothing}</p></div>`;
+    <div class="batch"><b>Buying ${k} at a time</b><p class="small">The chance that at least one of ${k} reaches the target is <b>${pc(anyOf)}</b>. You will have about <b>${failsLeft.toFixed(1)}</b> failed items to resell per batch${t.destroyed > 0.0005 ? ` (and lose about ${(k * t.destroyed).toFixed(1)} destroyed)` : ""}, and a batch costs about <b>${meso(k * perItem)}</b> net (before the finished one is counted).${anyOf > 0 && anyOf < 1 ? html` Expect about <b>${(1 / anyOf).toFixed(1)}</b> batches.` : nothing}</p></div>`;
 }
 
 /** The numbered parts of a plan. */

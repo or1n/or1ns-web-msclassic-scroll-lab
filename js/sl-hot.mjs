@@ -8,6 +8,8 @@ import { citizenBoxView } from "/shared/js/citizen-box.mjs";
 import { hub, getNewData } from "/shared/js/hub.mjs";
 import { EYE_OPEN_VIEW } from "/shared/js/bento.mjs";
 import { meso, pct, ago, ageClass } from "/shared/js/bento.mjs";
+import { MARKET_TAX } from "/shared/js/market-tax.mjs";
+import { toast } from "/shared/js/feedback.mjs";
 import { html, fresh, sty } from "/shared/js/view.mjs";
 import { getGender, setGender, genderSelect } from "/shared/js/gender.mjs";
 import { stepsView, merchSummary, planView } from "./steps.mjs";
@@ -62,7 +64,7 @@ document.addEventListener("click", (e) => {
   const tb = /** @type {any} */ (e.target).closest("[data-tier]"); if (tb) { S.hotTier = tb.dataset.tier; save(); again(); return; }
   const ce = /** @type {any} */ (e.target).closest("[data-cat-eye]"); if (ce) { const c = ce.dataset.catEye; S.hiddenCats = { ...(S.hiddenCats || {}) }; S.hiddenCats[c] ? delete S.hiddenCats[c] : (S.hiddenCats[c] = true); if (S.cat === c && S.hiddenCats[c]) S.cat = "Fav"; save(); renderPicker(); return; }
   if (/** @type {any} */ (e.target).closest("#ch-add")) { const name = $("#ch-name").value.trim() || "Character " + ((S.chars || []).length + 1); S.chars = [...(S.chars || []), { id: Math.random().toString(36).slice(2, 8), name, job: $("#ch-job").value, level: Number($("#ch-lv").value) || 1, on: true, main: !(S.chars || []).length, citizen: getCitizen() }]; save(); again(); return; }
-  const d = /** @type {any} */ (e.target).closest("[data-char-del]"); if (d) { e.preventDefault(); S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); }
+  const d = /** @type {any} */ (e.target).closest("[data-char-del]"); if (d) { e.preventDefault(); const before = S.chars; S.chars = S.chars.filter((c) => c.id !== d.dataset.charDel); save(); again(); toast("Character removed.", { action: { label: "Undo", run: () => { S.chars = before; save(); again(); } } }); }
 });
 document.addEventListener("change", (e) => {
   const mm = /** @type {any} */ (e.target).closest?.("[data-char-main]"); if (mm) { for (const c of S.chars || []) c.main = c.id === mm.dataset.charMain; const mc = mainChar(); if (mc?.citizen) setCitizen(mc.citizen); else if (mc) mc.citizen = getCitizen(); save(); loadNpcPrices().then((p) => { set_NPCSCROLL(p); refresh(); }).catch(() => {}); renderChars(); refresh(); return; }
@@ -81,8 +83,8 @@ let HOTPLAN = null;
 /** Every scroll list the hub needs: per slot, per stat, the usable ones (the page owns the scroll catalog and your custom scrolls). */
 const scrollsBySlot = () => Object.fromEntries(Object.values(SLOT_OF).map((slot) => [slot, Object.fromEntries(statsFor(slot).map((stat) => [stat, usable(scrollSet({ slot, stat, hubScrolls: HUBSCROLLS, kbRows: KB?.scrolls || [], custom: S.custom, facts: FACTS, market: SCROLLMKT, npc: NPCSCROLL }))]))]));
 const hotBody = () => ({
-  options: { fee: S.fee, sellQ: S.sellQ, low: S.low, high: S.high, capital: S.capital || 0, mode: S.hotMode || "steady", minP: S.minP ?? 70, minRoi: S.minRoi ?? 25, reactionMin: S.reactionMin ?? 30 },
-  filter: { tier: S.hotTier || "all", sort: S.hotSort || "profit", gender: getGender(), hidden: Object.keys(S.hidden || {}).filter((k) => S.hidden[k]).map(Number), chars: (S.chars || []).filter((c) => c.on).map((c) => ({ job: c.job, level: c.level })), showAll: !!S.showAllWays },
+  options: { fee: MARKET_TAX * 100, riskTol: Number(S.riskTol) || 0, sellQ: S.sellQ, low: S.low, high: S.high, capital: S.capital || 0, mode: S.hotMode || "steady", minP: S.minP ?? 70, minRoi: S.minRoi ?? 25, reactionMin: S.reactionMin ?? 30 },
+  filter: { tier: S.hotTier || "all", sort: S.hotSort || "profit", gender: getGender(), hiddenCats: Object.keys(S.hiddenCats || {}).filter((k) => S.hiddenCats[k]), hidden: Object.keys(S.hidden || {}).filter((k) => S.hidden[k]).map(Number), chars: (S.chars || []).filter((c) => c.on).map((c) => ({ job: c.job, level: c.level })), showAll: !!S.showAllWays },
   scrollsBySlot: scrollsBySlot(), sellBasis: S.sellBasis,
 });
 /** The hub reads every scanned item, searches the ways and ranks them in one request (a newer request replaces this one). */
@@ -131,7 +133,7 @@ const hotCard = (r, i) => html`<button type="button" class="mcard hot-card${i ==
   ${tierBox(r)}
   <div class="mcard__chips">${riskChips(r)}</div>
   <div class="small muted">${vsNormal(r.item.name, r.listing?.stats).length ? vsNormal(r.item.name, r.listing?.stats) : "normal stats not known yet"}</div>
-  <div class="hot-sum"><div class="hot-sum__b"><small>You put in</small><b>${meso(r.invested)}</b><span>buy ${meso(r.price)} + scrolls ~${meso(r.spend)}</span></div><div class="hot-sum__b"><small>You get back</small><b>${meso(r.gross)}</b><span>sale ~${meso(r.gross / 0.97)} − 3% tax, on average</span></div><div class="hot-sum__b hot-sum__b--profit"><small>Profit</small><b>${r.profit >= 0 ? "+" : ""}${meso(r.profit)}</b><span>${pct(r.roi, 0)} on what you put in</span></div></div>
+  <div class="hot-sum"><div class="hot-sum__b"><small>You put in</small><b>${meso(r.invested)}</b><span>buy ${meso(r.price)} + scrolls ~${meso(r.spend)}</span></div><div class="hot-sum__b"><small>You get back</small><b>${meso(r.gross)}</b><span>on average, after tax</span></div><div class="hot-sum__b hot-sum__b--profit"><small>Profit</small><b>${r.profit >= 0 ? "+" : ""}${meso(r.profit)}</b><span>${pct(r.roi, 0)} on what you put in</span></div></div>
   <div class="mcard__math muted"><span>🕒 listed ${ago(r.listing.listed_at)}</span><span>📍 ${whereOf(r.listing) || "place unknown"}</span><span>👤 ${r.listing.shop || "seller unknown"}${r.listing.shop_title ? ` · 🏪 “${(r.listing.shop_title)}”` : ""}</span></div></button>`;
 let HOTOPEN = -1;
 /** What to buy with the capital you set: the best risk-adjusted ways, spread out (no more than 40% in one). */
