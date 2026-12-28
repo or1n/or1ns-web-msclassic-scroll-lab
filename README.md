@@ -16,17 +16,13 @@
 
 Screenshots use a demo character; names are covered; dark theme.
 
-<details>
-<summary><b>More screenshots (2)</b></summary>
-<br>
+### More screenshots
 
 Wide screens: the same page at 2560 and 3840 wide.
 
 <img src="docs/screenshots/scroll-lab-2560.png" width="900" alt="Scroll Lab">
 
 <img src="docs/screenshots/scroll-lab-3840.png" width="900" alt="Scroll Lab">
-
-</details>
 
 ## Features
 
@@ -45,59 +41,55 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Every option at one state** | All routes ranked at one chosen state. |
 | **History** | Price history of the item. |
 
-<details>
-<summary><b>Feature screenshots (12)</b></summary>
-<br>
+### Feature screenshots
 
 **Your characters**
 
-<img src="docs/screenshots/f0-characters.png" width="900" alt="Your characters">
+<img src="docs/screenshots/f0-characters.png" width="638" alt="Your characters">
 
 **Market states and filters**
 
-<img src="docs/screenshots/f1-filters.png" width="900" alt="Market states and filters">
+<img src="docs/screenshots/f1-filters.png" width="638" alt="Market states and filters">
 
 **Item and item group**
 
-<img src="docs/screenshots/f2-item.png" width="900" alt="Item and item group">
+<img src="docs/screenshots/f2-item.png" width="670" alt="Item and item group">
 
 **What the market sells**
 
-<img src="docs/screenshots/f3-market.png" width="900" alt="What the market sells">
+<img src="docs/screenshots/f3-market.png" width="638" alt="What the market sells">
 
 **Scrolls and rules**
 
-<img src="docs/screenshots/f4-scrolls-rules.png" width="900" alt="Scrolls and rules">
+<img src="docs/screenshots/f4-scrolls-rules.png" width="638" alt="Scrolls and rules">
 
 **Market states**
 
-<img src="docs/screenshots/f5-market-states.png" width="900" alt="Market states">
+<img src="docs/screenshots/f5-market-states.png" width="638" alt="Market states">
 
 **The cheapest route**
 
-<img src="docs/screenshots/f6-cheapest-route.png" width="480" alt="The cheapest route">
+<img src="docs/screenshots/f6-cheapest-route.png" width="638" alt="The cheapest route">
 
 **Compare the group**
 
-<img src="docs/screenshots/f7-compare.png" width="900" alt="Compare the group">
+<img src="docs/screenshots/f7-compare.png" width="638" alt="Compare the group">
 
 **Clean variants**
 
-<img src="docs/screenshots/f8-clean-variants.png" width="900" alt="Clean variants">
+<img src="docs/screenshots/f8-clean-variants.png" width="638" alt="Clean variants">
 
 **Merching**
 
-<img src="docs/screenshots/f9-merching.png" width="900" alt="Merching">
+<img src="docs/screenshots/f9-merching.png" width="638" alt="Merching">
 
 **Every option at one state**
 
-<img src="docs/screenshots/f10-every-option.png" width="900" alt="Every option at one state">
+<img src="docs/screenshots/f10-every-option.png" width="638" alt="Every option at one state">
 
 **History**
 
-<img src="docs/screenshots/f11-history.png" width="900" alt="History">
-
-</details>
+<img src="docs/screenshots/f11-history.png" width="638" alt="History">
 
 ## How it is built
 
@@ -112,15 +104,11 @@ Wide screens: the same page at 2560 and 3840 wide.
 | **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; personal data stays in the user data folder |
 | **Quality** | `node:test` files next to the code; type check, lint, raw-HTML and secret scan before every release |
 
-<details>
-<summary><b>Coding notes</b></summary>
-<br>
+### Coding notes
 
 - Scroll value, routes and outlier fences are pure formula modules on the hub (`formulas/scroll/`), with tests beside them.
 - Sales land below the asked price and big orders walk up the ask book; every route also shows its profit under those worse prices.
 - Edits keep the row you worked on in place (`keepPosition` in the shared library): no scroll jump, focus kept.
-
-</details>
 
 ## Run
 
